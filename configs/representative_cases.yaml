@@ -1,0 +1,21 @@
+# 导航枚举覆盖矩阵，不是可直接传给 `sins-feas run` 的完整实验配置。
+# 测试用它确认 alignment、imu_axes、fix、gnss_format、trigger 的每个合法值
+# 至少出现一次。这里故意选择少量代表组合，而不是生成所有枚举的笛卡尔积。
+#
+# 字段速查：
+# - alignment：all_external=全外部装订，yaw_external=外部航向，coarse=粗对准，
+#   coarse_fine=粗+精对准，external_fine=外部装订+精对准，transfer=转移对准。
+# - imu_axes：输入三轴方向顺序；fur=前-上-右，rfu=右-前-上，frd=前-右-下，
+#   ubr=上-后-右，dfr=下-前-右。
+# - fix：vp=速度/位置，avp=姿态/速度/位置，avped=AVP+扩展误差状态，
+#   adaptive=自适应 AVP 修正。
+# - gnss_format：enu、ecef、ECEF位置+ENU速度、经纬高位置+XYZ速度。
+# - trigger：external=外部脉冲/数据触发，internal=内部触发。
+cases:
+  # 六个案例共同覆盖全部 6 种对准、5 种轴序、4 种修正、4 种 GNSS 格式和 2 种触发。
+  - {name: align_all_external, alignment: all_external, imu_axes: rfu, fix: vp, gnss_format: enu, trigger: external}
+  - {name: align_yaw_external, alignment: yaw_external, imu_axes: fur, fix: avp, gnss_format: ecef, trigger: internal}
+  - {name: align_coarse, alignment: coarse, imu_axes: frd, fix: avped, gnss_format: pxyz_venu, trigger: external}
+  - {name: align_coarse_fine, alignment: coarse_fine, imu_axes: ubr, fix: adaptive, gnss_format: blh_vxyz, trigger: internal}
+  - {name: align_external_fine, alignment: external_fine, imu_axes: dfr, fix: avp, gnss_format: enu, trigger: external}
+  - {name: align_transfer, alignment: transfer, imu_axes: rfu, fix: avp, gnss_format: enu, trigger: external}

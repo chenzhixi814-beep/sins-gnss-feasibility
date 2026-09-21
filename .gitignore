@@ -1,0 +1,55 @@
+.venv/
+build/
+dist/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+runs/
+*.pyc
+
+# Editors and operating-system metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Visual Studio caches and generated build products
+.vs/
+Debug/
+Release/
+x64/
+x86/
+ipch/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.opendb
+*.ncb
+*.opt
+*.plg
+*.aps
+*.pch
+*.pdb
+*.idb
+*.ilk
+*.obj
+*.sbr
+*.bsc
+*.exp
+*.lib
+*.exe
+*.dll
+*.tlog
+*.lastbuildstate
+
+# Historical multi-gigabyte experiment products. Keep Input/ as regression data.
+demo_windows/testing_TA_master_slave/Output/
+demo_windows/testing_TA_master_slave/Data_processing/
+
+# Temporary Office files and local logs
+~$*
+~WRL*.tmp
+*.log

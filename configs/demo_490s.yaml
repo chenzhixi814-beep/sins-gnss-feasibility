@@ -1,0 +1,44 @@
+# 已录制 490 s 转移对准回放案例。输入来自 demo_windows，不生成合成轨迹，
+# 也不额外注入随机误差；用于检查当前 Linux 驱动对历史数据的回归表现。
+experiment:
+  # 实验名用于 runs/<name>/ 输出目录；seed 在本配置中主要用于目录和清单标识。
+  name: recorded_490s_transfer_alignment
+  seed: 20260919
+  # 仅在使用 monte-carlo 子命令且未传 --runs 时生效。
+  monte_carlo_runs: 100
+  output_root: runs
+# 所有更新频率都必须为 imu_hz 的正整数因子：GNSS 每 20 个 IMU 周期更新，
+# 主惯导每 8 个 IMU 周期更新。
+sampling: {imu_hz: 200, time_update_hz: 200, gnss_hz: 10, master_hz: 25}
+recorded_input:
+  # 相对路径以本配置文件所在的 configs/ 目录为基准解析。
+  imu_path: ../demo_windows/testing_TA_master_slave/Input/SlaveData_IMU.txt
+  master_path: ../demo_windows/testing_TA_master_slave/Input/MasterData_TRJ.txt
+navigation:
+  # 转移对准；对准数据来自主惯导。
+  alignment: transfer
+  # alignment_duration_s 还用于把录制真值划分为对准段（<=120 s）和导航段。
+  alignment_duration_s: 120
+  transfer_duration_s: 120
+  # 这两个时长会传给底层算法，但当前 transfer 模式主要使用 transfer_duration_s。
+  coarse_duration_s: 60
+  fine_duration_s: 120
+  # rfu = 右-前-上；avp = 姿态/速度/位置修正；enu = 东-北-天；external = 外触发。
+  imu_axes: rfu
+  fix: avp
+  gnss_format: enu
+  trigger: external
+  # 440 s 时由组合导航切换到纯 SINS，观察末段惯性漂移。
+  pure_sins_at_s: 440
+  initial:
+    # 顺序分别为 [俯仰, 横滚, 航向](rad)、[东, 北, 天](m/s)、
+    # [纬度(rad), 经度(rad), 高度(m)]。
+    attitude_rad: [0, 0, 0]
+    velocity_mps: [0, 90, 0]
+    position: [0.5235987755, 2.094395102, 9000]
+  # 局部导航坐标原点：[纬度(rad), 经度(rad), 高度(m)]，即约 30°N、120°E、9000 m。
+  origin_blh: [0.5235987755, 2.094395102, 9000]
+# Historical regression envelope includes the first post-transfer transient; strict
+# zero-error acceptance is defined separately in zero_error.yaml.
+# 阈值作用于三轴组合误差（欧氏模），任一有效样本超限即判定失败。
+acceptance: {attitude_deg: 20.0, velocity_mps: 10.0, position_m: 20.0}
