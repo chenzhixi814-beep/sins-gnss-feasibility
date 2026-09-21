@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+from typing import Any
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from .trajectory import RE
+
+R2D = 180.0 / np.pi
+
+
+def navigation_errors(navigation_path: Path, truth_path: Path, output_path: Path) -> np.ndarray:
+    nav = np.genfromtxt(navigation_path, delimiter="\t", names=True, encoding="utf-8")
+    truth = np.genfromtxt(truth_path, delimiter="\t", names=True)
+    count = min(len(nav), len(truth))
+    nav, truth = nav[:count], truth[:count]
+    attitude = np.column_stack([nav[name] for name in ("pitch_rad", "roll_rad", "yaw_rad")])
+    truth_attitude = np.column_stack([truth[name] for name in ("pitch_rad", "roll_rad", "yaw_rad")])
+    attitude_error = (attitude - truth_attitude + np.pi) % (2 * np.pi) - np.pi
+    attitude_error *= R2D * 60.0
+    velocity_error = np.column_stack([nav[name] - truth[name] for name in ("ve", "vn", "vu")])
+    position_error = np.column_stack([
+        (nav["lon_rad"] - truth["lon_rad"]) * RE * np.cos(truth["lat_rad"]),
+        (nav["lat_rad"] - truth["lat_rad"]) * RE,
+        nav["alt_m"] - truth["alt_m"],
+    ])
+    result = np.c_[nav["time_s"], attitude_error, velocity_error, position_error]
+    np.savetxt(output_path, result, delimiter="\t", fmt="%.12g",
+               header="time_s\tatt_pitch_arcmin\tatt_roll_arcmin\tatt_yaw_arcmin\t"
+                      "vel_e_mps\tvel_n_mps\tvel_u_mps\tpos_e_m\tpos_n_m\tpos_u_m",
+               comments="")
+    return result
+
+
+def checkpoint_records(errors: list[np.ndarray], checkpoints: list[float]) -> list[dict[str, Any]]:
+    names = ["att_pitch_arcmin", "att_roll_arcmin", "att_yaw_arcmin", "vel_e_mps",
+             "vel_n_mps", "vel_u_mps", "pos_e_m", "pos_n_m", "pos_u_m"]
+    records: list[dict[str, Any]] = []
+    for checkpoint in checkpoints:
+        samples = np.array([trial[np.argmin(np.abs(trial[:, 0] - checkpoint)), 1:] for trial in errors])
+        for component, values in zip(names, samples.T, strict=True):
+            absolute = np.abs(values)
+            records.append({
+                "time_s": checkpoint,
+                "component": component,
+                "abs_mean": float(absolute.mean()),
+                "abs_std": float(absolute.std()),
+                "abs_median": float(np.median(absolute)),
+                "abs_max": float(absolute.max()),
+                "abs_p95": float(np.percentile(absolute, 95)),
+                "abs_p99": float(np.percentile(absolute, 99)),
+            })
+    return records
+
+
+def write_summary(directory: Path, records: list[dict[str, Any]]) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "summary.json").write_text(
+        json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    with (directory / "summary.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(records[0]))
+        writer.writeheader()
+        writer.writerows(records)
+
+
+def plot_nine_panel(trials: list[np.ndarray], output: Path, title: str) -> None:
+    labels = [["Pitch", "Roll", "Yaw"], ["East", "North", "Up"], ["East", "North", "Up"]]
+    units = ["arcmin", "m/s", "m"]
+    figure, axes = plt.subplots(3, 3, figsize=(15, 11), sharex=True, constrained_layout=True)
+    for row in range(3):
+        for column in range(3):
+            axis = axes[row, column]
+            data_column = 1 + row * 3 + column
+            for trial in trials:
+                axis.plot(trial[:, 0], trial[:, data_column], linewidth=0.45, alpha=0.65)
+            axis.set(title=f"{labels[row][column]} error", ylabel=units[row])
+            axis.grid(alpha=0.22)
+            if row == 2:
+                axis.set_xlabel("Time (s)")
+    figure.suptitle(title, fontsize=16)
+    figure.savefig(output, dpi=240)
+    plt.close(figure)
+
+
+def plot_complete_run(run_dir: Path, title: str) -> None:
+    inputs = run_dir / "inputs"
+    truth = np.genfromtxt(inputs / "truth_avp.tsv", delimiter="\t", names=True)
+    imu = np.genfromtxt(inputs / "input_imu.tsv", delimiter="\t", names=True)
+    gnss = np.genfromtxt(inputs / "input_gnss.tsv", delimiter="\t", names=True)
+    errors = np.genfromtxt(run_dir / "errors.tsv", delimiter="\t", names=True)
+    figure, axes = plt.subplots(5, 3, figsize=(15, 17), constrained_layout=True)
+    groups = [
+        (truth["time_s"], [truth[name] * R2D for name in ("pitch_rad", "roll_rad", "yaw_rad")],
+         ["Pitch", "Roll", "Yaw"], "Truth attitude (deg)"),
+        (truth["time_s"], [truth[name] for name in ("ve", "vn", "vu")],
+         ["East", "North", "Up"], "Truth velocity (m/s)"),
+        (imu["time_s"], [imu[name] for name in ("dtheta_x", "dtheta_y", "dtheta_z")],
+         ["X", "Y", "Z"], "IMU angle increments (rad)"),
+        (gnss["time_s"], [gnss[name] for name in ("h_dop", "satellites", "data_flag")],
+         ["H-DOP", "Satellites", "Data flag"], "GNSS health"),
+        (errors["time_s"], [errors[name] for name in ("att_pitch_arcmin", "vel_n_mps", "pos_n_m")],
+         ["Pitch arcmin", "North m/s", "North m"], "Representative output errors"),
+    ]
+    for row, (time_s, series, names, heading) in enumerate(groups):
+        for column, (values, name) in enumerate(zip(series, names, strict=True)):
+            axes[row, column].plot(time_s, values, linewidth=0.7)
+            axes[row, column].set(title=f"{heading}: {name}", xlabel="Time (s)")
+            axes[row, column].grid(alpha=0.22)
+    figure.suptitle(title, fontsize=16)
+    figure.savefig(run_dir / "all_inputs_outputs_errors.png", dpi=220)
+    plt.close(figure)
+
+
+def copy_report_asset(source: Path, assets: Path, name: str) -> Path:
+    assets.mkdir(parents=True, exist_ok=True)
+    destination = assets / name
+    destination.write_bytes(source.read_bytes())
+    return destination

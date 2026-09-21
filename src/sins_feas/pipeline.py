@@ -25,6 +25,8 @@ def algorithm_hashes() -> dict[str, str]:
                 PROJECT_ROOT / "cpp" / "SafeFunction.h",
                 PROJECT_ROOT / "cpp" / "navi_algorithm.cpp",
                 PROJECT_ROOT / "cpp" / "navi_algorithm.h",
+                PROJECT_ROOT / "cpp" / "sins_driver.cpp",
+                PROJECT_ROOT / "cpp" / "CMakeLists.txt",
             )}
 
 

@@ -124,9 +124,15 @@ void populate_gnss(GNSS_DATA& gnss, const std::vector<double>& row, int format) 
         blh_to_ecef(row[0], row[1], row[2], gnss.Gps_Pos);
         std::copy_n(enu, 3, gnss.Gps_Vel);
     }
-    gnss.Data_flg = gnss.Pulse_flg = gnss.LCT_flg = 1;
-    gnss.SatsNum = 8;
-    gnss.H_dop = gnss.V_dop = gnss.P_dop = 1.0;
+    // Columns after time are explicit receiver-health inputs. Older seven-column
+    // files retain the historical healthy defaults.
+    gnss.H_dop = row.size() > 7 ? row[7] : 1.0;
+    gnss.V_dop = row.size() > 8 ? row[8] : 1.0;
+    gnss.P_dop = row.size() > 9 ? row[9] : 1.0;
+    gnss.SatsNum = static_cast<unsigned char>(row.size() > 10 ? row[10] : 8);
+    gnss.LCT_flg = static_cast<bool_t>(row.size() > 11 ? row[11] != 0.0 : true);
+    gnss.Pulse_flg = static_cast<bool_t>(row.size() > 12 ? row[12] != 0.0 : true);
+    gnss.Data_flg = static_cast<bool_t>(row.size() > 13 ? row[13] != 0.0 : true);
 }
 
 const char* phase_name(NAVI_PHASE_RESPONSE phase) {
@@ -187,6 +193,10 @@ int run(const std::string& config_path) {
 
     const bool imu_is_increment = scalar<int>(cfg, "imu_is_increment") != 0;
     const auto post_alignment = static_cast<NAVI_PHASE_COMMAND>(scalar<int>(cfg, "post_alignment_phase"));
+    const bool require_alignment_end = cfg.count("require_alignment_end")
+        && scalar<int>(cfg, "require_alignment_end") != 0;
+    if (require_alignment_end && post_alignment != INAV_FOU)
+        throw std::runtime_error("verification requires integrated navigation after alignment");
     const auto schedule = phase_schedule(scalar<std::string>(cfg, "phase_schedule"));
     std::size_t schedule_index = 0;
     const unsigned gnss_period = params.Freq_IMU / params.Freq_meaupdate;
@@ -196,9 +206,14 @@ int run(const std::string& config_path) {
     std::vector<std::vector<double>> gnss_queue, master_queue;
     std::vector<double> imu_row, truth_row, gnss_row, master_row;
     output << "time_s\tpitch_rad\troll_rad\tyaw_rad\tve\tvn\tvu\tlat_rad\tlon_rad\talt_m"
-              "\tphase\tphase_code\terror_code\tcounter_sins\tcounter_kal\n";
+              "\tphase\tphase_code\terror_code\tcounter_sins\tcounter_kal\tcommand_code";
+    for (int index = 0; index < 15; ++index) output << "\tstate_" << index;
+    for (int index = 0; index < 15; ++index) output << "\tcovariance_" << index;
+    output << '\n';
     output << std::setprecision(15);
     std::uint64_t sample = 0;
+    std::uint64_t alignment_end_sample = 0;
+    std::uint64_t integrated_sample = 0;
     while (read_row(imu, imu_row, 7) && read_row(truth, truth_row, 10)
            && read_row(gnss, gnss_row, 7) && read_row(master, master_row, 10)) {
         ++sample;
@@ -225,8 +240,13 @@ int run(const std::string& config_path) {
             input.master.lat = row[6]; input.master.lon = row[7]; input.master.alt = row[8];
             input.master.data_update_flg = 1;
         }
+        const auto command = input.phase_command;
         const NAVI_PHASE_RESPONSE phase = main_navigation(&input, &nav_output, &internal);
-        if (phase == ALIGNMENT_END) input.phase_command = post_alignment;
+        if (phase == ALIGNMENT_END && alignment_end_sample == 0) {
+            alignment_end_sample = sample;
+            input.phase_command = post_alignment;
+        }
+        if (phase == INAV_ING && integrated_sample == 0) integrated_sample = sample;
         while (schedule_index < schedule.size() && time_s >= schedule[schedule_index].first) {
             input.phase_command = schedule[schedule_index].second;
             ++schedule_index;
@@ -237,9 +257,27 @@ int run(const std::string& config_path) {
                << '\t' << internal.SINSdata.Lat << '\t' << internal.SINSdata.Lon
                << '\t' << internal.SINSdata.Alt << '\t' << phase_name(phase) << '\t'
                << static_cast<int>(phase) << '\t' << static_cast<int>(nav_output.Error_Code)
-               << '\t' << nav_output.Counter_sins << '\t' << nav_output.Counter_kal << '\n';
+               << '\t' << nav_output.Counter_sins << '\t' << nav_output.Counter_kal
+               << '\t' << static_cast<int>(command);
+        const bool transfer = phase == ALIGNMENT_ING || phase == ALIGNMENT_END;
+        for (int index = 0; index < 15; ++index) {
+            output << '\t' << (transfer ? internal.trans_align.Xk[index]
+                                       : internal.NaviKfMat.Xk[index]);
+        }
+        for (int index = 0; index < 15; ++index) {
+            output << '\t' << (transfer ? internal.trans_align.Pxx[index * 15 + index]
+                                       : internal.NaviKfMat.Pxx[index * 15 + index]);
+        }
+        output << '\n';
     }
     if (sample == 0) throw std::runtime_error("no input samples were processed");
+    if (cfg.count("expected_samples") && sample != scalar<unsigned>(cfg, "expected_samples"))
+        throw std::runtime_error("input ended before the expected sample count");
+    if (require_alignment_end) {
+        if (alignment_end_sample == 0) throw std::runtime_error("ALIGNMENT_END was not returned");
+        if (integrated_sample != alignment_end_sample + 1)
+            throw std::runtime_error("integrated navigation did not begin on the next sample");
+    }
     std::cerr << "processed " << sample << " samples\n";
     return 0;
 }

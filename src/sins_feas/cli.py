@@ -4,7 +4,10 @@ import argparse
 import json
 
 from .config import load_config
+from .injection import verify_injection
 from .pipeline import algorithm_hashes, build_driver, monte_carlo, run_once
+from .study import _run_root, load_study_config, run_study
+from .truth_inspection import generate_study_truths
 
 
 def main() -> None:
@@ -16,10 +19,30 @@ def main() -> None:
         command.add_argument("config"); command.add_argument("--seed", type=int)
     mc = sub.add_parser("monte-carlo", help="execute a deterministic seed series")
     mc.add_argument("config"); mc.add_argument("--runs", type=int)
+    study = sub.add_parser("study", help="run the authoritative end-to-end study matrix")
+    study.add_argument("config")
+    study.add_argument("--runs", type=int, help="override Monte Carlo count for smoke testing")
+    truth = sub.add_parser("truth", help="generate four complete truth trajectories for inspection")
+    truth.add_argument("config")
+    injection = sub.add_parser("verify-injection", help="verify one continuous zero-error injection")
+    injection.add_argument("config")
     sub.add_parser("hash-algorithm", help="print current algorithm source hashes")
     args = parser.parse_args()
     if args.command == "build": print(build_driver()); return
     if args.command == "hash-algorithm": print(json.dumps(algorithm_hashes(), indent=2)); return
+    if args.command == "verify-injection":
+        print(verify_injection(args.config))
+        return
+    if args.command == "study":
+        print(run_study(args.config, args.runs))
+        return
+    if args.command == "truth":
+        cfg, _ = load_study_config(args.config)
+        root = _run_root(cfg)
+        root.mkdir(parents=True)
+        generate_study_truths(cfg, root)
+        print(root / "truth")
+        return
     cfg, _ = load_config(args.config)
     if args.command == "monte-carlo":
         path, result = monte_carlo(cfg, args.runs)

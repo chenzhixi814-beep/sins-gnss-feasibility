@@ -1,4 +1,4 @@
-.PHONY: sync build test lint demo zero monte-carlo
+.PHONY: sync build test lint study study-smoke
 
 sync:
 	uv sync
@@ -12,11 +12,8 @@ test:
 lint:
 	uv run ruff check src tests
 
-demo:
-	uv run sins-feas run configs/demo_490s.yaml
+study:
+	uv run sins-feas study configs/study.yaml
 
-zero:
-	uv run sins-feas zero configs/zero_error.yaml
-
-monte-carlo:
-	uv run sins-feas monte-carlo configs/demo_490s.yaml
+study-smoke:
+	uv run sins-feas study configs/study.yaml --runs 2

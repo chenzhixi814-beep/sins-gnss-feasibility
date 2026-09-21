@@ -1,0 +1,80 @@
+study:
+  title: 机载传递对准与SINS/GNSS组合导航端到端仿真论证
+  output_root: runs
+  base_seed: 20251119
+  monte_carlo_runs: 20
+  quick_runs: null
+
+sampling:
+  imu_hz: 200
+  time_update_hz: 200
+  gnss_hz: 10
+  master_hz: 25
+
+site:
+  latitude_deg: 30.0
+  longitude_deg: 120.0
+  altitude_m: 9000.0
+
+transfer_alignment:
+  duration_s: 120.0
+  speed_mps: 90.0
+  mounting_arcmin: [0.0, 0.0, 0.0]
+  maneuvers: [uniform, wing_rock, accel_decel, accel_decel_wing_rock]
+  wing_rock:
+    amplitude_deg: 20.0
+    frequency_hz: 0.5
+  accel_decel:
+    start_s: 60.0
+    duration_s: 10.0
+    acceleration_mps2: 3.0
+
+ballistic:
+  duration_s: 350.0
+  nodes:
+    - {time_s: 0.0, speed_mps: 90.0, altitude_m: 9000.0}
+    - {time_s: 10.0, speed_mps: 630.0, altitude_m: 9000.0}
+    - {time_s: 20.0, speed_mps: 900.0, altitude_m: 9000.0}
+    - {time_s: 80.0, speed_mps: 900.0, altitude_m: 20000.0}
+    - {time_s: 350.0, speed_mps: 900.0, altitude_m: 20000.0}
+  pure_sins_switches_s: [100.0, 200.0, 250.0, 300.0]
+
+errors:
+  master:
+    heading_sigma_deg: 0.02
+    horizontal_attitude_sigma_deg: 0.005
+    velocity_sigma_mps: 0.1
+    random_delay_ms: [0.0, 15.0]
+    fixed_delay_ms: 35.0
+  slave_imu:
+    gyro_bias_sigma_dph: 0.2
+    gyro_arw_deg_sqrt_h: 0.1
+    accel_bias_sigma_ug: 60.0
+    accel_vrw_ug_sqrt_hz: 100.0
+  gnss:
+    position_sigma_m: 5.773502691896258
+    position_correlation_s: 100.0
+    velocity_sigma_mps: 0.11547005383792516
+  flexure:
+    sigma_arcmin: 10.0
+    tau_s: [0.5, 0.5, 1.0]
+
+gnss_health:
+  baseline: {h_dop: 1.0, v_dop: 1.0, p_dop: 1.0, satellites: 8}
+  thresholds: {dop: 6.0, satellites: 4}
+  events: []
+
+capability:
+  gyro: {range_dps: 200.0, bandwidth_hz: 200.0, scale_stability: 0.0002,
+         scale_nonlinearity: 0.0002, scale_asymmetry: 0.0002}
+  accelerometer: {range_g: 15.0, bandwidth_hz: 200.0, scale_stability: 0.0001,
+                  scale_nonlinearity: 0.0001, scale_asymmetry: 0.0001}
+
+navigation:
+  alignment: transfer
+  imu_axes: rfu
+  fix: vp
+  gnss_format: enu
+  trigger: external
+  receiver_lever_arm_m: [0.0, 0.0, 0.0]
+  master_lever_arm_m: [0.0, 0.0, 0.0]

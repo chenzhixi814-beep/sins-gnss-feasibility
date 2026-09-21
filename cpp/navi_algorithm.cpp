@@ -27,14 +27,14 @@ unsigned char initial_navigation(INITPARAMS* init_paras, INTERNAL* s_IntStrct_in
 	}
 	memset(s_IntStrct_ini, 0, sizeof(INTERNAL));
 
-	/*ÊäÈë²ÎÊıÍêÕûĞÔ¼ì²é*/
+	/*è¾“å…¥å‚æ•°å®Œæ•´æ€§æ£€æŸ¥*/
 	if (init_paras->Freq_IMU <= 0 || init_paras->Freq_timeupdate <= 0 || init_paras->Freq_meaupdate <= 0) {
-		/*³õÊ¼»¯²ÎÊıÎŞĞ§*/
+		/*åˆå§‹åŒ–å‚æ•°æ— æ•ˆ*/
 		s_IntStrct_ini->NaviKfMat.Error_Code = INI_FAILURE;
 		return 0;
 	}
 
-	/*³õÊ¼²ÎÊı¼ÆËã*/
+	/*åˆå§‹å‚æ•°è®¡ç®—*/
 	s_IntStrct_ini->SINSdata.DurNum_CA = init_paras->Duration_CA * init_paras->Freq_IMU;
 	s_IntStrct_ini->SINSdata.DurNum_FA = init_paras->Duration_FA * init_paras->Freq_IMU;
 	s_IntStrct_ini->SINSdata.Freq_IMU = init_paras->Freq_IMU;
@@ -51,7 +51,7 @@ unsigned char initial_navigation(INITPARAMS* init_paras, INTERNAL* s_IntStrct_in
 	memcpy(s_IntStrct_ini->NaviKfMat.level_arm_reciver, init_paras->level_arm_reciver, 3 * sizeof(double));
 	s_IntStrct_ini->SINSdata.qibb_CA[0] = 1.0;
 
-	/*Ñ¡Ôñ³õÊ¼¶Ô×¼Ä£Ê½*/
+	/*é€‰æ‹©åˆå§‹å¯¹å‡†æ¨¡å¼*/
 	switch (init_paras->AlignMode)
 	{
 	case ALLEXT_ONE:
@@ -81,7 +81,7 @@ unsigned char initial_navigation(INITPARAMS* init_paras, INTERNAL* s_IntStrct_in
 		s_IntStrct_ini->NaviKfMat.Error_Code = INI_FAILURE;
 		return 0;
 	}
-	/*Ñ¡Ôñ¹ß×éÊı¾İÄ£Ê½*/
+	/*é€‰æ‹©æƒ¯ç»„æ•°æ®æ¨¡å¼*/
 	switch (init_paras->Imu_Data_Mode)
 	{
 	case FUR_ONR:
@@ -103,7 +103,7 @@ unsigned char initial_navigation(INITPARAMS* init_paras, INTERNAL* s_IntStrct_in
 		s_IntStrct_ini->NaviKfMat.Error_Code = INI_FAILURE;
 		return 0;
 	}
-	/*Ñ¡Ôñ×éºÏµ¼º½ĞŞÕıÄ£Ê½*/
+	/*é€‰æ‹©ç»„åˆå¯¼èˆªä¿®æ­£æ¨¡å¼*/
 	switch (init_paras->Fix_mode)
 	{
 	case VP_ONE:
@@ -126,7 +126,7 @@ unsigned char initial_navigation(INITPARAMS* init_paras, INTERNAL* s_IntStrct_in
 		s_IntStrct_ini->NaviKfMat.Error_Code = INI_FAILURE;
 		return 0;
 	}
-	/*Ñ¡ÔñÎÀĞÇµ¼º½½ÓÊÕ»úÊı¾İÄ£Ê½*/
+	/*é€‰æ‹©å«æ˜Ÿå¯¼èˆªæ¥æ”¶æœºæ•°æ®æ¨¡å¼*/
 	switch (init_paras->Gps_Data_Mode)
 	{
 	case ENU_ONE:
@@ -145,7 +145,7 @@ unsigned char initial_navigation(INITPARAMS* init_paras, INTERNAL* s_IntStrct_in
 		s_IntStrct_ini->NaviKfMat.Error_Code = INI_FAILURE;
 		return 0;
 	}
-	/*Ñ¡ÔñÎÀĞÇµ¼º½½ÓÊÕ»úÂö³å¼°Êı¾İ±êÖ¾Î»´¥·¢Ä£Ê½*/
+	/*é€‰æ‹©å«æ˜Ÿå¯¼èˆªæ¥æ”¶æœºè„‰å†²åŠæ•°æ®æ ‡å¿—ä½è§¦å‘æ¨¡å¼*/
 	switch (init_paras->Pulse_Data_Trigger_Mode)
 	{
 	case EXTERNEL_ONE:
@@ -159,7 +159,7 @@ unsigned char initial_navigation(INITPARAMS* init_paras, INTERNAL* s_IntStrct_in
 		return 0;
 	}
 	s_IntStrct_ini->SINSdata.IsInitial = 1;
-	s_IntStrct_ini->NaviKfMat.Error_Code = INIT_FINISHED;/*µ¼º½³õÊ¼»¯Íê³É*/
+	s_IntStrct_ini->NaviKfMat.Error_Code = INIT_FINISHED;/*å¯¼èˆªåˆå§‹åŒ–å®Œæˆ*/
 	return 1;
 }
 
@@ -181,7 +181,7 @@ NAVI_PHASE_RESPONSE main_navigation(NAVI_INPUT* s_Nain, NAVI_OUTPUT* s_Naout, IN
 		s_IntStrct->SINSdata.Num = 2;
 	}
 
-	/*¹ß×éÊı¾İãĞÖµÅĞ¶Ï, ×ø±êÏµ×ª»»¼°²¹³¥*/
+	/*æƒ¯ç»„æ•°æ®é˜ˆå€¼åˆ¤æ–­, åæ ‡ç³»è½¬æ¢åŠè¡¥å¿*/
 	if (!imu_data_process(s_Nain->Imu.OmgXYZ, s_Nain->Imu.AccXYZ, s_IntStrct))
 	{
 		return STAERROR;
@@ -189,20 +189,20 @@ NAVI_PHASE_RESPONSE main_navigation(NAVI_INPUT* s_Nain, NAVI_OUTPUT* s_Naout, IN
 
 	State_tmp = STAERROR;
 
-	/*µ¼º½½×¶ÎÇĞ»»*/
+	/*å¯¼èˆªé˜¶æ®µåˆ‡æ¢*/
 	switch (s_Nain->phase_command)
 	{
-	case ALIGNMENT_ONE: /*¶Ô×¼½×¶Î£º*/
-		s_IntStrct->NaviKfMat.Error_Code = ALIGNMENT_PROCESSING;/*³õÊ¼¶Ô×¼×´Ì¬±êÊ¶*/
+	case ALIGNMENT_ONE: /*å¯¹å‡†é˜¶æ®µï¼š*/
+		s_IntStrct->NaviKfMat.Error_Code = ALIGNMENT_PROCESSING;/*åˆå§‹å¯¹å‡†çŠ¶æ€æ ‡è¯†*/
 		State_tmp = s_IntStrct->align_function(s_IntStrct, s_Nain);
 		break;
 
-	case PRESINS_TWO:/*ÉäÇ°µ¼º½½×¶Î£º*/
-		s_IntStrct->NaviKfMat.Error_Code = PRE_LAUNCH_PROCESSING;/*ÉäÇ°µ¼º½×´Ì¬±êÊ¶*/
+	case PRESINS_TWO:/*å°„å‰å¯¼èˆªé˜¶æ®µï¼š*/
+		s_IntStrct->NaviKfMat.Error_Code = PRE_LAUNCH_PROCESSING;/*å°„å‰å¯¼èˆªçŠ¶æ€æ ‡è¯†*/
 		State_tmp = PRESINS_ING;
 		break;
 
-	case SINS_THR:/*¹ßĞÔµ¼º½½×¶Î£º*/
+	case SINS_THR:/*æƒ¯æ€§å¯¼èˆªé˜¶æ®µï¼š*/
 		if (s_IntStrct->SINSdata.Coarseflg || s_IntStrct->SINSdata.Fineflg)
 		{
 			if (s_Nain->SINS_reset)
@@ -215,24 +215,24 @@ NAVI_PHASE_RESPONSE main_navigation(NAVI_INPUT* s_Nain, NAVI_OUTPUT* s_Naout, IN
 		}
 		break;
 
-	case INAV_FOU:/*×éºÏµ¼º½½×¶Î£º*/
+	case INAV_FOU:/*ç»„åˆå¯¼èˆªé˜¶æ®µï¼š*/
 		if (s_IntStrct->SINSdata.Coarseflg || s_IntStrct->SINSdata.Fineflg)
 		{
-			/*¶¯Ì¬ÖØÆô£¬Ìá¸ßÃô¸ĞĞÔ(¹¦ÄÜ¹Ø±Õ£¬Ìá¸ß¿¨¶ûÂüÂË²¨µÄ¶¯Ì¬Ãô¸ĞĞÔ¿ÉÍ¨¹ıÔö¼ÓÏµÍ³ÔëÉùµÄ·½Ê½)*/
+			/*åŠ¨æ€é‡å¯ï¼Œæé«˜æ•æ„Ÿæ€§(åŠŸèƒ½å…³é—­ï¼Œæé«˜å¡å°”æ›¼æ»¤æ³¢çš„åŠ¨æ€æ•æ„Ÿæ€§å¯é€šè¿‡å¢åŠ ç³»ç»Ÿå™ªå£°çš„æ–¹å¼)*/
 			if ((s_IntStrct->NaviKfMat.Kalman_continuous_Cnt > (unsigned int)(NAVI_RESET_TIME / s_IntStrct->NaviKfMat.ntsmu))
 				&& (0 == s_IntStrct->NaviKfMat.Kalman_continuous_Cnt % (unsigned int)(NAVI_RESET_TIME / s_IntStrct->NaviKfMat.ntsmu))
 				&& (0 == s_IntStrct->NaviKfMat.reset_dynamic))
 			{
-				s_IntStrct->NaviKfMat.reset_dynamic = 0;/*¹¦ÄÜ¹Ø±Õ*/
+				s_IntStrct->NaviKfMat.reset_dynamic = 0;/*åŠŸèƒ½å…³é—­*/
 			}
 
-			/*ÎÀĞÇµ¼º½½ÓÊÕ»úÂö³å¼°Êı¾İ±êÖ¾Î»ÖÜÆÚÊ±³¤¼ì²â*/
+			/*å«æ˜Ÿå¯¼èˆªæ¥æ”¶æœºè„‰å†²åŠæ•°æ®æ ‡å¿—ä½å‘¨æœŸæ—¶é•¿æ£€æµ‹*/
 			s_IntStrct->pulse_data_trigger_function(s_IntStrct, s_Nain);
 
-			/*×éºÏµ¼º½ĞŞÕı*/
+			/*ç»„åˆå¯¼èˆªä¿®æ­£*/
 			s_IntStrct->integral_navigation_fix_function(s_IntStrct);
 
-			/*¹ßĞÔµ¼º½*/
+			/*æƒ¯æ€§å¯¼èˆª*/
 			if (s_Nain->SINS_reset)
 			{
 				s_Nain->SINS_reset = 0;
@@ -240,7 +240,7 @@ NAVI_PHASE_RESPONSE main_navigation(NAVI_INPUT* s_Nain, NAVI_OUTPUT* s_Naout, IN
 			}
 			sins_update(s_IntStrct, s_Nain->Avp0);
 
-			/*¶¯Á¦¶Î½áÊøºó½øĞĞkalmanÂË²¨ÖØÆô
+			/*åŠ¨åŠ›æ®µç»“æŸåè¿›è¡Œkalmanæ»¤æ³¢é‡å¯
 			if((s_Nain->Fly_fhase_flg > 1)&&(!s_IntStrct->NaviKfMat.resrt_outside_done))
 			{
 				s_IntStrct->NaviKfMat.resrt_outside_done = 1;
@@ -249,11 +249,11 @@ NAVI_PHASE_RESPONSE main_navigation(NAVI_INPUT* s_Nain, NAVI_OUTPUT* s_Naout, IN
 
 			if (s_IntStrct->SINSdata.Num_SINS % s_IntStrct->NaviKfMat.tucnt == 0)
 			{
-				/*×éºÏµ¼º½Ê±¼ä¸üĞÂ*/
+				/*ç»„åˆå¯¼èˆªæ—¶é—´æ›´æ–°*/
 				integral_navigation_time_update(s_Nain, s_IntStrct);
 			}
 
-			/*×éºÏµ¼º½Á¿²â¸üĞÂ()*/
+			/*ç»„åˆå¯¼èˆªé‡æµ‹æ›´æ–°()*/
 			integral_navigation_measurement_update(s_Nain, s_IntStrct);
 			State_tmp = INAV_ING;
 		}
@@ -263,16 +263,16 @@ NAVI_PHASE_RESPONSE main_navigation(NAVI_INPUT* s_Nain, NAVI_OUTPUT* s_Naout, IN
 	}/*end of switch (s_phase_flg)*/
 
 #ifdef lat_is_available_in_alignment
-	/*Èç¹û·ÉĞĞÖîÔªÔÚ×Ô¶Ô×¼Ö®Ç°¾Í×°¶©
-	* ÄÇÃ´ÔÚÉè¶¨µÄ×Ô¶Ô×¼½áÊøÊ±¿Ì£¨ALIGNMENT_END == State_tmp£©¾Í¿ÉÒÔ½øĞĞÊä³öÁË
-	* ĞèÒªËµÃ÷µÄÊÇ£¬ALIGNMENT_END == State_tmpÖ®ºó£¬Èç¹ûÍâ²¿Ã»ÓĞÇĞ»»µ½¹ßĞÔµ¼º½»òÕß×éºÏµ¼º½£¬ÄÇÃ´ÈÔÈ»»á¼ÌĞø½øĞĞ×Ô¶Ô×¼
+	/*å¦‚æœé£è¡Œè¯¸å…ƒåœ¨è‡ªå¯¹å‡†ä¹‹å‰å°±è£…è®¢
+	* é‚£ä¹ˆåœ¨è®¾å®šçš„è‡ªå¯¹å‡†ç»“æŸæ—¶åˆ»ï¼ˆALIGNMENT_END == State_tmpï¼‰å°±å¯ä»¥è¿›è¡Œè¾“å‡ºäº†
+	* éœ€è¦è¯´æ˜çš„æ˜¯ï¼ŒALIGNMENT_END == State_tmpä¹‹åï¼Œå¦‚æœå¤–éƒ¨æ²¡æœ‰åˆ‡æ¢åˆ°æƒ¯æ€§å¯¼èˆªæˆ–è€…ç»„åˆå¯¼èˆªï¼Œé‚£ä¹ˆä»ç„¶ä¼šç»§ç»­è¿›è¡Œè‡ªå¯¹å‡†
 	* */
 	if (SINS_ING == State_tmp || INAV_ING == State_tmp || ALIGNMENT_END == State_tmp)
 	{
 		navigation_output(s_IntStrct, s_Nain, s_Naout);
 	}
 #else
-	/*Èç¹û·ÉĞĞÖîÔªÔÚ×Ô¶Ô×¼×°¶©Ö®ºó£¬ÄÇ¾ÍµÈ¹ßĞÔµ¼º½µÄÊ±ºòÔÙ½øĞĞÊä³ö*/
+	/*å¦‚æœé£è¡Œè¯¸å…ƒåœ¨è‡ªå¯¹å‡†è£…è®¢ä¹‹åï¼Œé‚£å°±ç­‰æƒ¯æ€§å¯¼èˆªçš„æ—¶å€™å†è¿›è¡Œè¾“å‡º*/
 	if (SINS_ING == State_tmp || INAV_ING == State_tmp)
 	{
 		navigation_output(s_IntStrct, s_Nain, s_Naout);
@@ -290,13 +290,13 @@ bool_t imu_data_process(double* OmgXYZ, double* AccXYZ, INTERNAL* IntStrct_imuda
 	{
 		if (1 == IntStrct_imudata->SINSdata.Num)
 		{
-			/*¹ß×éÊÇÊı¾İÊ×°ü¼´Òì³££¬º¯ÊıÌø³ö£¬²»×öËã·¨*/
+			/*æƒ¯ç»„æ˜¯æ•°æ®é¦–åŒ…å³å¼‚å¸¸ï¼Œå‡½æ•°è·³å‡ºï¼Œä¸åšç®—æ³•*/
 			IntStrct_imudata->SINSdata.Num = 0;
 			return 0;
 		}
 		else
 		{
-			/*ÖĞÍ¾Òì³££¬ÑØÓÃÉÏÒ»ÅÄÊı¾İ*/
+			/*ä¸­é€”å¼‚å¸¸ï¼Œæ²¿ç”¨ä¸Šä¸€æ‹æ•°æ®*/
 			memcpy(IntStrct_imudata->SINSdata.phim, IntStrct_imudata->SINSdata.phim_last, 3 * sizeof(double));
 			memcpy(IntStrct_imudata->SINSdata.dvbm, IntStrct_imudata->SINSdata.dvbm_last, 3 * sizeof(double));
 		}
@@ -306,10 +306,10 @@ bool_t imu_data_process(double* OmgXYZ, double* AccXYZ, INTERNAL* IntStrct_imuda
 		/*full value to increment value*/
 		Matrix_MulConst(3, 1, OmgXYZ, IntStrct_imudata->SINSdata.nts, IntStrct_imudata->SINSdata.dOmgXYZ);
 		Matrix_MulConst(3, 1, AccXYZ, IntStrct_imudata->SINSdata.nts, IntStrct_imudata->SINSdata.dAccXYZ);
-		/*×ø±êÏµ×ª»»*/
+		/*åæ ‡ç³»è½¬æ¢*/
 		IntStrct_imudata->imu_trans_function(IntStrct_imudata->SINSdata.dOmgXYZ, IntStrct_imudata->SINSdata.dAccXYZ);
 
-		/*ÍÓÂİÁãÆ¯²¹³¥*/
+		/*é™€èºé›¶æ¼‚è¡¥å¿*/
 		IntStrct_imudata->SINSdata.dOmgXYZ[0] -= IntStrct_imudata->SINSdata.Inseb[0] * IntStrct_imudata->SINSdata.nts;
 		IntStrct_imudata->SINSdata.dOmgXYZ[1] -= IntStrct_imudata->SINSdata.Inseb[1] * IntStrct_imudata->SINSdata.nts;
 		IntStrct_imudata->SINSdata.dOmgXYZ[2] -= IntStrct_imudata->SINSdata.Inseb[2] * IntStrct_imudata->SINSdata.nts;
@@ -329,11 +329,11 @@ bool_t imu_data_process(double* OmgXYZ, double* AccXYZ, INTERNAL* IntStrct_imuda
 }
 void RFU(double* OmgXYZ, double* AccXYZ)
 {
-	//²»×öÈÎºÎ´¦Àí
+	//ä¸åšä»»ä½•å¤„ç†
 }
 void FUR(double* OmgXYZ, double* AccXYZ)
 {
-	//ÊäÈëÊÇÇ°ÉÏÓÒ£¬×ª»»³ÉÓÒÇ°ÉÏ
+	//è¾“å…¥æ˜¯å‰ä¸Šå³ï¼Œè½¬æ¢æˆå³å‰ä¸Š
 	double tmp[3] = { 0.0,0.0,0.0 };
 	tmp[0] = OmgXYZ[2];
 	tmp[1] = OmgXYZ[0];
@@ -350,7 +350,7 @@ void FUR(double* OmgXYZ, double* AccXYZ)
 }
 void FRD(double* OmgXYZ, double* AccXYZ)
 {
-	//ÊäÈëÊÇÇ°ÓÒÏÂ£¬×ª»»³ÉÓÒÇ°ÉÏ
+	//è¾“å…¥æ˜¯å‰å³ä¸‹ï¼Œè½¬æ¢æˆå³å‰ä¸Š
 	double tmp[3] = { 0.0,0.0,0.0 };
 	tmp[0] = OmgXYZ[1];
 	tmp[1] = OmgXYZ[0];
@@ -367,7 +367,7 @@ void FRD(double* OmgXYZ, double* AccXYZ)
 }
 void UBR(double* OmgXYZ, double* AccXYZ)
 {
-	//ÊäÈëÊÇÉÏºóÓÒ£¬×ª»»³ÉÓÒÇ°ÉÏ
+	//è¾“å…¥æ˜¯ä¸Šåå³ï¼Œè½¬æ¢æˆå³å‰ä¸Š
 	double tmp[3] = { 0.0,0.0,0.0 };
 	tmp[0] = OmgXYZ[2];
 	tmp[1] = OmgXYZ[1] * -1.0;
@@ -384,7 +384,7 @@ void UBR(double* OmgXYZ, double* AccXYZ)
 }
 void DFR(double* OmgXYZ, double* AccXYZ)
 {
-	//ÊäÈëÊÇÏÂÇ°ÓÒ£¬×ª»»³ÉÓÒÇ°ÉÏ
+	//è¾“å…¥æ˜¯ä¸‹å‰å³ï¼Œè½¬æ¢æˆå³å‰ä¸Š
 	double tmp[3] = { 0.0,0.0,0.0 };
 	tmp[0] = OmgXYZ[2];
 	tmp[1] = OmgXYZ[1];
@@ -499,7 +499,7 @@ NAVI_PHASE_RESPONSE align_only_croase(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_
 		s_IntStrct_align->SINSdata.Coarseflg = Coarse_Align(s_IntStrct_align, s_Nain_align);
 		if (s_IntStrct_align->SINSdata.Coarseflg)
 		{
-			/*´Ö¶Ô×¼¼ÆËãÍêÖ®ºó£¬Çå¿Õ¹ß×éÊı¾İ¼ÆÊıÆ÷*/
+			/*ç²—å¯¹å‡†è®¡ç®—å®Œä¹‹åï¼Œæ¸…ç©ºæƒ¯ç»„æ•°æ®è®¡æ•°å™¨*/
 			s_IntStrct_align->SINSdata.Num = 0;
 			memcpy(s_IntStrct_align->SINSdata.Att_FA, s_IntStrct_align->SINSdata.Att, sizeof(s_IntStrct_align->SINSdata.Att_FA));
 			memcpy(s_IntStrct_align->SINSdata.Qnb_FA, s_IntStrct_align->SINSdata.Qnb, sizeof(s_IntStrct_align->SINSdata.Qnb_FA));
@@ -651,7 +651,7 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 	{
 		if (s_IntStrct_align->SINSdata.Num < s_IntStrct_align->trans_align.DurNum_TA)
 		{
-			/*¼¤»îÖ®ºó£¬×Ó¹ßµ¼³ÖĞø¼ÆËã¹ßĞÔµ¼º½¼°´«µİ¶Ô×¼Ê±¼ä¸üĞÂ*/
+			/*æ¿€æ´»ä¹‹åï¼Œå­æƒ¯å¯¼æŒç»­è®¡ç®—æƒ¯æ€§å¯¼èˆªåŠä¼ é€’å¯¹å‡†æ—¶é—´æ›´æ–°*/
 			sins_update(s_IntStrct_align, s_Nain_align->Avp0);
 			if (!s_IntStrct_align->trans_align.start_flg)
 			{
@@ -659,7 +659,7 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 				trans_align_kf_Init(&s_IntStrct_align->trans_align);
 			}
 
-			/*Ö÷¹ßµ¼Êı¾İµ½À´ºó£¬½øĞĞÁ¿²â¸üĞÂ*/
+			/*ä¸»æƒ¯å¯¼æ•°æ®åˆ°æ¥åï¼Œè¿›è¡Œé‡æµ‹æ›´æ–°*/
 			if (s_Nain_align->master.data_update_flg)
 			{
 				s_Nain_align->master.data_update_flg = 0;
@@ -682,7 +682,7 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 																			 TA_DX, TA_DZ);
 				if (s_IntStrct_align->trans_align.matrix_inv_flg)
 				{
-					/*×ËÌ¬Îó²îĞŞÕı*/
+					/*å§¿æ€è¯¯å·®ä¿®æ­£*/
 					tmp_phi[0] = s_IntStrct_align->trans_align.Xk[0] * SINS_COEF_FB;
 					tmp_phi[1] = s_IntStrct_align->trans_align.Xk[1] * SINS_COEF_FB;
 					tmp_phi[2] = s_IntStrct_align->trans_align.Xk[2] * SINS_COEF_FB;
@@ -693,12 +693,12 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 						s_IntStrct_align->SINSdata.Cbn, 
 						s_IntStrct_align->SINSdata.Att
 					);
-					q2rv(s_IntStrct_align->trans_align.rv_slave, s_IntStrct_align->SINSdata.Qnb); //¸ù¾İ×Ó¹ßµ¼×ËÌ¬¼ÆËãµ±Ç°µÄµÈĞ§Ğı×ªÊ¸Á¿
+					q2rv(s_IntStrct_align->trans_align.rv_slave, s_IntStrct_align->SINSdata.Qnb); //æ ¹æ®å­æƒ¯å¯¼å§¿æ€è®¡ç®—å½“å‰çš„ç­‰æ•ˆæ—‹è½¬çŸ¢é‡
 					s_IntStrct_align->trans_align.Xk[0] = (1.0 - SINS_COEF_FB) * s_IntStrct_align->trans_align.Xk[0];
 					s_IntStrct_align->trans_align.Xk[1] = (1.0 - SINS_COEF_FB) * s_IntStrct_align->trans_align.Xk[1];
 					s_IntStrct_align->trans_align.Xk[2] = (1.0 - SINS_COEF_FB) * s_IntStrct_align->trans_align.Xk[2];
 
-					/*ËÙ¶ÈÎó²îĞŞÕı*/
+					/*é€Ÿåº¦è¯¯å·®ä¿®æ­£*/
 					s_IntStrct_align->SINSdata.Venu[0] -= s_IntStrct_align->trans_align.Xk[3] * SINS_COEF_FB;
 					s_IntStrct_align->SINSdata.Venu[1] -= s_IntStrct_align->trans_align.Xk[4] * SINS_COEF_FB;
 					s_IntStrct_align->SINSdata.Venu[2] -= s_IntStrct_align->trans_align.Xk[5] * SINS_COEF_FB;
@@ -735,7 +735,7 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 					TA_PxxDiag[13] = s_IntStrct_align->trans_align.Pxx[208];
 					TA_PxxDiag[14] = s_IntStrct_align->trans_align.Pxx[224];
 #endif // Test
-					/*ÕıÔÚ¶Ô×¼*/
+					/*æ­£åœ¨å¯¹å‡†*/
 					return ALIGNMENT_ING;
 				}
 				else
@@ -766,9 +766,9 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 		}
 		else
 		{
-			/*¶Ô×¼±£³Ö*/
+			/*å¯¹å‡†ä¿æŒ*/
 
-			/*¶Ô×¼Íê³É*/
+			/*å¯¹å‡†å®Œæˆ*/
 			s_IntStrct_align->SINSdata.Num = 0;
 			s_IntStrct_align->SINSdata.Num_SINS = 0;
 			s_IntStrct_align->SINSdata.Coarseflg = 1;
@@ -778,11 +778,11 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 	}
 	else
 	{
-		/*Î´¼¤»î*/
+		/*æœªæ¿€æ´»*/
 		if (s_Nain_align->master.data_update_flg)
 		{
 			s_Nain_align->master.data_update_flg = 0;
-			/*Ö÷¹ßµ¼À´Êı¾İ*/
+			/*ä¸»æƒ¯å¯¼æ¥æ•°æ®*/
 			s_Nain_align->Avp0[0] = s_Nain_align->master.att_enu2rfu_312[0];
 			s_Nain_align->Avp0[1] = s_Nain_align->master.att_enu2rfu_312[1];
 			s_Nain_align->Avp0[2] = s_Nain_align->master.att_enu2rfu_312[2];
@@ -806,17 +806,17 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 				s_IntStrct_align->SINSdata.Cbn_FA,
 				s_IntStrct_align->SINSdata.Qnb_FA
 			);
-			sins_update(s_IntStrct_align, s_Nain_align->Avp0); /*Æô¶¯¹ßĞÔµ¼º½*/
+			sins_update(s_IntStrct_align, s_Nain_align->Avp0); /*å¯åŠ¨æƒ¯æ€§å¯¼èˆª*/
 			s_IntStrct_align->trans_align.active_flg = 1;
-			/*´«µİ¶Ô×¼¼¤»îºó¼ÆËãÖ÷¹ßµ¼Ïà¹ØĞÅÏ¢*/
+			/*ä¼ é€’å¯¹å‡†æ¿€æ´»åè®¡ç®—ä¸»æƒ¯å¯¼ç›¸å…³ä¿¡æ¯*/
 			trans_align_kf_matrix(&s_IntStrct_align->trans_align, &s_IntStrct_align->SINSdata, &s_Nain_align->master);
 			trans_align_Hk(&s_IntStrct_align->trans_align, &s_IntStrct_align->SINSdata, &s_Nain_align->master);
-			/*Ö÷¹ßµ¼µÚÒ»°üÊı¾İ*/
+			/*ä¸»æƒ¯å¯¼ç¬¬ä¸€åŒ…æ•°æ®*/
 			return WAITTING_MASTER;
 		}
 		else
 		{
-			/*Ö÷¹ßµ¼Ã»À´Êı¾İ*/
+			/*ä¸»æƒ¯å¯¼æ²¡æ¥æ•°æ®*/
 			return WAITTING_MASTER;
 		}
 	}
@@ -827,37 +827,38 @@ NAVI_PHASE_RESPONSE align_transfer(INTERNAL* s_IntStrct_align, NAVI_INPUT* s_Nai
 		/*reset*/
 		s_IntStrct_align->trans_align.master_data_cnt = 0x00000002;
 	}
+	return ALIGNMENT_ING;
 }
 
 void integral_navigation_time_update(NAVI_INPUT* s_Nain_int_navi, INTERNAL* s_IntStrct_int_navi)
 {
 	if ((0 == s_IntStrct_int_navi->SINSdata.Num_SINS) || ((INAV_FOU != s_Nain_int_navi->phase_command))) return;
 
-	/*Ê×´Î¼ÆËã³õÊ¼»¯»òÖØÆô*/
+	/*é¦–æ¬¡è®¡ç®—åˆå§‹åŒ–æˆ–é‡å¯*/
 	if (!s_IntStrct_int_navi->NaviKfMat.STR_flg)
 	{
 		navi_kf_Init(&s_IntStrct_int_navi->NaviKfMat);
 		s_IntStrct_int_navi->NaviKfMat.STR_flg = 1;
 	}
-	/*×éºÏµ¼º½¾ØÕó¹¹Ôì*/
+	/*ç»„åˆå¯¼èˆªçŸ©é˜µæ„é€ */
 	NaviKf_Matrix(&s_IntStrct_int_navi->NaviKfMat, &s_IntStrct_int_navi->SINSdata, &s_IntStrct_int_navi->eth);
-	/*¿¨¶ûÂüÂË²¨Ê±¼ä¸üĞÂ*/
+	/*å¡å°”æ›¼æ»¤æ³¢æ—¶é—´æ›´æ–°*/
 	s_IntStrct_int_navi->NaviKfMat.kalman_gapping_time += s_IntStrct_int_navi->NaviKfMat.ntstu;
 	Kf_timeupdate(s_IntStrct_int_navi->NaviKfMat.Ft, s_IntStrct_int_navi->NaviKfMat.Xk, s_IntStrct_int_navi->NaviKfMat.Pxx,
 		s_IntStrct_int_navi->NaviKfMat.Gk, s_IntStrct_int_navi->NaviKfMat.Qk, NAVI_KF_DX, NAVI_KF_DZ);
 
-	/*µ±¼ÆÊ±Æ÷³¬¹ıÉè¶¨µÄÊ±¼äãĞÖµNAVI_ONLY_TIMEUPDATA_TIME_Lºó£¬±íÊ¾³¤Ê±¼äÎ´²úÉúĞŞÕıÁ¿£¬
-	½øÒ»²½ÅĞ¶ÏÈôÔÚÊ±¼äãĞÖµNAVI_ONLY_TIMEUPDATA_TIME_RÒÔÄÚÔò½øĞĞÈÈÖØÆô(»Ö¸´ÖÁ×îºóÒ»´ÎĞŞÕıºóµÄ×´Ì¬)*/
+	/*å½“è®¡æ—¶å™¨è¶…è¿‡è®¾å®šçš„æ—¶é—´é˜ˆå€¼NAVI_ONLY_TIMEUPDATA_TIME_Låï¼Œè¡¨ç¤ºé•¿æ—¶é—´æœªäº§ç”Ÿä¿®æ­£é‡ï¼Œ
+	è¿›ä¸€æ­¥åˆ¤æ–­è‹¥åœ¨æ—¶é—´é˜ˆå€¼NAVI_ONLY_TIMEUPDATA_TIME_Rä»¥å†…åˆ™è¿›è¡Œçƒ­é‡å¯(æ¢å¤è‡³æœ€åä¸€æ¬¡ä¿®æ­£åçš„çŠ¶æ€)*/
 	if ((s_IntStrct_int_navi->NaviKfMat.kalman_gapping_time > NAVI_ONLY_TIMEUPDATA_L)
 		&& (s_IntStrct_int_navi->NaviKfMat.kalman_gapping_time < NAVI_ONLY_TIMEUPDATA_R))
 	{
-		/*¸ù¾İ×îºóÒ»´Î³É¹¦ĞŞÕıºó¼ÇÂ¼µÄ×´Ì¬ºÍ·½²î£¬ÔÚÕâ¸ö»ù´¡ÉÏ½øĞĞÈÈÖØÆô*/
+		/*æ ¹æ®æœ€åä¸€æ¬¡æˆåŠŸä¿®æ­£åè®°å½•çš„çŠ¶æ€å’Œæ–¹å·®ï¼Œåœ¨è¿™ä¸ªåŸºç¡€ä¸Šè¿›è¡Œçƒ­é‡å¯*/
 		memcpy(s_IntStrct_int_navi->NaviKfMat.Xk, s_IntStrct_int_navi->NaviKfMat.Xk_latest, sizeof(s_IntStrct_int_navi->NaviKfMat.Xk));
 		memcpy(s_IntStrct_int_navi->NaviKfMat.Pxx, s_IntStrct_int_navi->NaviKfMat.Pxx_latest, sizeof(s_IntStrct_int_navi->NaviKfMat.Pxx));
 		//s_IntStrct_int_navi->NaviKfMat.Error_Code = TIME_ONLY_HOT_RESET;
 	}
 
-	/*ÈôÔÚÊ±ãĞÖµNAVI_ONLY_TIMEUPDATA_TIME_RÒÔÍâ£¬Ôò½øĞĞÀäÖØÆô*/
+	/*è‹¥åœ¨æ—¶é˜ˆå€¼NAVI_ONLY_TIMEUPDATA_TIME_Rä»¥å¤–ï¼Œåˆ™è¿›è¡Œå†·é‡å¯*/
 	if (s_IntStrct_int_navi->NaviKfMat.kalman_gapping_time > NAVI_ONLY_TIMEUPDATA_R)
 	{
 		s_IntStrct_int_navi->NaviKfMat.STR_flg = 0;
@@ -890,11 +891,12 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 	unsigned char Pxx_over_max_cnt = 0;
 	unsigned int i = 0;
 	double current_time = 0.0, Pulse_Data_Duration = 0.0;
+	const bool_t pulse_flg_valid = s_Nain_int_navi ? s_Nain_int_navi->Gnss.Pulse_flg : 0;
 
 	if ((0 == s_IntStrct_int_navi->SINSdata.Num_SINS) || (NULL == s_Nain_int_navi) || (NULL == s_IntStrct_int_navi) || ((INAV_FOU != s_Nain_int_navi->phase_command))) return;
 	current_time = (double)s_IntStrct_int_navi->SINSdata.Num * s_IntStrct_int_navi->SINSdata.nts;
 
-	/*Âö³åµ½À´Ê±¿Ì*/
+	/*è„‰å†²åˆ°æ¥æ—¶åˆ»*/
 	if (s_Nain_int_navi->Gnss.Pulse_flg)
 	{
 		s_Nain_int_navi->Gnss.Pulse_flg = 0;
@@ -905,10 +907,10 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 			s_IntStrct_int_navi->NaviKfMat.Pulse_Cnt = 999;
 		}
 		/**
-		* ¹¦ÄÜ£ºÂö³åĞÅºÅµÄÁ¬ĞøĞÔÅĞ¶Ï£¬²¢ÇÒÒ»Ö±±£´æÉÏ¸öÂö³åºÍµ±Ç°Âö³åµ½À´Ê±¿ÌµÄ¹ßĞÔµ¼º½ËÙ¶È¼°Î»ÖÃ
-		* current_time£º±íÊ¾µ±Ç°Âö³åµ½À´Ê±¿ÌµÄÊ±¼äÖµ
-		* NaviKfMat.Pluse_time£º±íÊ¾µÄÊÇÉÏÒ»¸öÂö³åµ½À´µÄÊ±¿ÌµÄÊ±¼äÖµ
-		* NaviKfMat.ntsmu£º±íÊ¾Á¿²â¸üĞÂÊ±¼ä£¬¼´ÎÀµ¼½ÓÊÕ»úÊı¾İÖÜÆÚ
+		* åŠŸèƒ½ï¼šè„‰å†²ä¿¡å·çš„è¿ç»­æ€§åˆ¤æ–­ï¼Œå¹¶ä¸”ä¸€ç›´ä¿å­˜ä¸Šä¸ªè„‰å†²å’Œå½“å‰è„‰å†²åˆ°æ¥æ—¶åˆ»çš„æƒ¯æ€§å¯¼èˆªé€Ÿåº¦åŠä½ç½®
+		* current_timeï¼šè¡¨ç¤ºå½“å‰è„‰å†²åˆ°æ¥æ—¶åˆ»çš„æ—¶é—´å€¼
+		* NaviKfMat.Pluse_timeï¼šè¡¨ç¤ºçš„æ˜¯ä¸Šä¸€ä¸ªè„‰å†²åˆ°æ¥çš„æ—¶åˆ»çš„æ—¶é—´å€¼
+		* NaviKfMat.ntsmuï¼šè¡¨ç¤ºé‡æµ‹æ›´æ–°æ—¶é—´ï¼Œå³å«å¯¼æ¥æ”¶æœºæ•°æ®å‘¨æœŸ
 		*/
 		if ((1.1 * s_IntStrct_int_navi->NaviKfMat.ntsmu > (current_time - s_IntStrct_int_navi->NaviKfMat.Pluse_time))
 			&& (0.9 * s_IntStrct_int_navi->NaviKfMat.ntsmu < (current_time - s_IntStrct_int_navi->NaviKfMat.Pluse_time))
@@ -927,7 +929,7 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 			memcpy(s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Last, s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now, 6 * sizeof(double));
 		}
 
-		/*Âö³åµ½À´Ê±¿Ì£¬±£´æµ±Ç°¹ßĞÔµ¼º½µÄËÙ¶È¼°Î»ÖÃ*/
+		/*è„‰å†²åˆ°æ¥æ—¶åˆ»ï¼Œä¿å­˜å½“å‰æƒ¯æ€§å¯¼èˆªçš„é€Ÿåº¦åŠä½ç½®*/
 		s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now[0] = s_IntStrct_int_navi->SINSdata.Venu[0];
 		s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now[1] = s_IntStrct_int_navi->SINSdata.Venu[1];
 		s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now[2] = s_IntStrct_int_navi->SINSdata.Venu[2];
@@ -936,30 +938,33 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 		s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now[5] = s_IntStrct_int_navi->SINSdata.Alt;
 	}
 
-	/*Êı¾İµ½À´Ê±¿Ì*/
+	/*æ•°æ®åˆ°æ¥æ—¶åˆ»*/
 	if (s_Nain_int_navi->Gnss.Data_flg)
 	{
+		const bool_t data_flg_valid = s_Nain_int_navi->Gnss.Data_flg;
 		s_Nain_int_navi->Gnss.Data_flg = 0;
 		s_IntStrct_int_navi->NaviKfMat.Data_Cnt++;
 		s_IntStrct_int_navi->NaviKfMat.Data_Cycle_Count = 0;
 		if (s_IntStrct_int_navi->NaviKfMat.Pulse_Cnt >= 1)
 		{
-			Pulse_Data_Duration = current_time - s_IntStrct_int_navi->NaviKfMat.Pluse_time;/*Êı¾İÊ±¿ÌºÍÂö³åÊ±¿ÌµÄ¼ä¸ô*/
+			Pulse_Data_Duration = current_time - s_IntStrct_int_navi->NaviKfMat.Pluse_time;/*æ•°æ®æ—¶åˆ»å’Œè„‰å†²æ—¶åˆ»çš„é—´éš”*/
 		}
 		else
 		{
 			Pulse_Data_Duration = -1.0;
 		}
 
-		//±£Ö¤Êı¾İºÍÂö³åÊÇ¶ÔÓ¦µÄ£¬±ÜÃâ³öÏÖ¡°Ä³ÖÜÆÚµÄÂö³å¶ÔÓ¦·Ç±¾ÖÜÆÚÊı¾İ¡±µÄÇé¿ö
+		//ä¿è¯æ•°æ®å’Œè„‰å†²æ˜¯å¯¹åº”çš„ï¼Œé¿å…å‡ºç°â€œæŸå‘¨æœŸçš„è„‰å†²å¯¹åº”éæœ¬å‘¨æœŸæ•°æ®â€çš„æƒ…å†µ
 		if ((Pulse_Data_Duration >= 0) && (Pulse_Data_Duration < s_IntStrct_int_navi->NaviKfMat.ntsmu))
 		{
-			/*ÎÀĞÇµ¼º½Êı¾İÓĞĞ§ĞÔÅĞ¶Ï*/
-			if (((s_Nain_int_navi->Gnss.H_dop < NAVI_DOP_TH)
-				|| (s_Nain_int_navi->Gnss.V_dop < NAVI_DOP_TH)
-				|| (s_Nain_int_navi->Gnss.P_dop < NAVI_DOP_TH))
-				|| (s_Nain_int_navi->Gnss.SatsNum >= NAVI_SATNUM_TH)
+			/*å«æ˜Ÿå¯¼èˆªæ•°æ®æœ‰æ•ˆæ€§åˆ¤æ–­*/
+			if ((s_Nain_int_navi->Gnss.H_dop < NAVI_DOP_TH)
+				&& (s_Nain_int_navi->Gnss.V_dop < NAVI_DOP_TH)
+				&& (s_Nain_int_navi->Gnss.P_dop < NAVI_DOP_TH)
+				&& (s_Nain_int_navi->Gnss.SatsNum >= NAVI_SATNUM_TH)
 				&& (s_Nain_int_navi->Gnss.LCT_flg)
+				&& (pulse_flg_valid)
+				&& (data_flg_valid)
 				&& (!s_IntStrct_int_navi->NaviKfMat.clock_abnormal))
 			{
 				s_Nain_int_navi->Gnss.LCT_flg = 0;
@@ -970,10 +975,10 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 					s_IntStrct_int_navi->NaviKfMat.Data_Cnt = 999;
 				}
 				/**
-				* ¹¦ÄÜ£ºÊı¾İĞÅºÅµÄÁ¬ĞøĞÔÅĞ¶Ï£¬²¢ÇÒ±£´æÉÏ°üºÍÏÖ°üÎÀĞÇµ¼º½µÄËÙ¶È¼°Î»ÖÃ
-				* current_time£º±íÊ¾µ±Ç°Êı¾İµ½À´Ê±¿ÌµÄÊ±¼äÖµ
-				* NaviKfMat.Data_time£º±íÊ¾µÄÊÇÉÏÒ»¸öÊı¾İµ½À´µÄÊ±¿ÌµÄÊ±¼äÖµ
-				* NaviKfMat.ntsmu£º±íÊ¾Á¿²â¸üĞÂÊ±¼ä£¬¼´ÎÀµ¼½ÓÊÕ»úÊı¾İÖÜÆÚ
+				* åŠŸèƒ½ï¼šæ•°æ®ä¿¡å·çš„è¿ç»­æ€§åˆ¤æ–­ï¼Œå¹¶ä¸”ä¿å­˜ä¸ŠåŒ…å’Œç°åŒ…å«æ˜Ÿå¯¼èˆªçš„é€Ÿåº¦åŠä½ç½®
+				* current_timeï¼šè¡¨ç¤ºå½“å‰æ•°æ®åˆ°æ¥æ—¶åˆ»çš„æ—¶é—´å€¼
+				* NaviKfMat.Data_timeï¼šè¡¨ç¤ºçš„æ˜¯ä¸Šä¸€ä¸ªæ•°æ®åˆ°æ¥çš„æ—¶åˆ»çš„æ—¶é—´å€¼
+				* NaviKfMat.ntsmuï¼šè¡¨ç¤ºé‡æµ‹æ›´æ–°æ—¶é—´ï¼Œå³å«å¯¼æ¥æ”¶æœºæ•°æ®å‘¨æœŸ
 				*/
 				if ((1.1 * s_IntStrct_int_navi->NaviKfMat.ntsmu > (current_time - s_IntStrct_int_navi->NaviKfMat.Data_time))
 					&& (0.9 * s_IntStrct_int_navi->NaviKfMat.ntsmu < (current_time - s_IntStrct_int_navi->NaviKfMat.Data_time))
@@ -996,17 +1001,17 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 					s_IntStrct_int_navi->NaviKfMat.GPS_Now
 				);
 				/**
-				* ¹¦ÄÜ£ºÎÀĞÇµ¼º½Êı¾İÓĞĞ§ĞÔÅĞ¶Ï
-				* Effective_flg[0]£º±íÊ¾Ç°Ò»°üÎÀµ¼ËÙ¶ÈÎ»ÖÃ¸ú¶ÔÓ¦µÄ¹ßĞÔµ¼º½ËÙ¶ÈÎ»ÖÃ¶Ô±È³öµÄÓĞĞ§ĞÔ£¨È«Á¿¶Ô±È£©
-				* Effective_flg[1]£º±íÊ¾Á½°üÎÀµ¼ËÙ¶ÈÎ»ÖÃµÄÔöÁ¿¸ú¶ÔÓ¦µÄ¹ßĞÔµ¼º½ËÙ¶ÈÎ»ÖÃµÄÔöÁ¿¶Ô±È³öµÄÓĞĞ§ĞÔ£¨ÔöÁ¿¶Ô±È£©
-				* Effective_flg[2]£º±íÊ¾µ±Ç°°üÎÀµ¼ËÙ¶ÈÎ»ÖÃ¸ú¶ÔÓ¦µÄ¹ßĞÔµ¼º½ËÙ¶ÈÎ»ÖÃ¶Ô±È³öµÄÓĞĞ§ĞÔ£¨È«Á¿¶Ô±È£©
+				* åŠŸèƒ½ï¼šå«æ˜Ÿå¯¼èˆªæ•°æ®æœ‰æ•ˆæ€§åˆ¤æ–­
+				* Effective_flg[0]ï¼šè¡¨ç¤ºå‰ä¸€åŒ…å«å¯¼é€Ÿåº¦ä½ç½®è·Ÿå¯¹åº”çš„æƒ¯æ€§å¯¼èˆªé€Ÿåº¦ä½ç½®å¯¹æ¯”å‡ºçš„æœ‰æ•ˆæ€§ï¼ˆå…¨é‡å¯¹æ¯”ï¼‰
+				* Effective_flg[1]ï¼šè¡¨ç¤ºä¸¤åŒ…å«å¯¼é€Ÿåº¦ä½ç½®çš„å¢é‡è·Ÿå¯¹åº”çš„æƒ¯æ€§å¯¼èˆªé€Ÿåº¦ä½ç½®çš„å¢é‡å¯¹æ¯”å‡ºçš„æœ‰æ•ˆæ€§ï¼ˆå¢é‡å¯¹æ¯”ï¼‰
+				* Effective_flg[2]ï¼šè¡¨ç¤ºå½“å‰åŒ…å«å¯¼é€Ÿåº¦ä½ç½®è·Ÿå¯¹åº”çš„æƒ¯æ€§å¯¼èˆªé€Ÿåº¦ä½ç½®å¯¹æ¯”å‡ºçš„æœ‰æ•ˆæ€§ï¼ˆå…¨é‡å¯¹æ¯”ï¼‰
 				*/
 				s_IntStrct_int_navi->NaviKfMat.Effective_flg[0] = 0;
 				s_IntStrct_int_navi->NaviKfMat.Effective_flg[1] = 0;
 				s_IntStrct_int_navi->NaviKfMat.Effective_flg[2] = 0;
 				if (s_IntStrct_int_navi->NaviKfMat.Continuous_Dataflg && s_IntStrct_int_navi->NaviKfMat.Continuous_Pulseflg)
 				{
-					/*Èç¹ûÂö³åºÍÊı¾İ¶¼ÊÇÁ¬Ğø×´Ì¬£¬¿É½øĞĞÈı¸öÓĞĞ§±êÖ¾µÄ¼ÆËã*/
+					/*å¦‚æœè„‰å†²å’Œæ•°æ®éƒ½æ˜¯è¿ç»­çŠ¶æ€ï¼Œå¯è¿›è¡Œä¸‰ä¸ªæœ‰æ•ˆæ ‡å¿—çš„è®¡ç®—*/
 					for (i = 0; i < 6; i++)
 					{
 						s_IntStrct_int_navi->NaviKfMat.GPS_Delt[i] = s_IntStrct_int_navi->NaviKfMat.GPS_Now[i] - s_IntStrct_int_navi->NaviKfMat.GPS_Last[i];
@@ -1040,25 +1045,25 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 				}
 				else
 				{
-					/*·ñÔò£¬Ö»½øĞĞEffective_flg[2]µÄ¼ÆËã£¬¼´Ö»½øĞĞµ±Ç°°üÊı¾İµÄÓĞĞ§ĞÔÅĞ¶Ï*/
+					/*å¦åˆ™ï¼Œåªè¿›è¡ŒEffective_flg[2]çš„è®¡ç®—ï¼Œå³åªè¿›è¡Œå½“å‰åŒ…æ•°æ®çš„æœ‰æ•ˆæ€§åˆ¤æ–­*/
 					s_IntStrct_int_navi->NaviKfMat.Effective_flg[2] = JudgeEff_FULL(s_IntStrct_int_navi->NaviKfMat.GPS_Now, s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now);
 				}
 
 				/**
-				*1·ÖÖ§£ºµ±Ç°°üÊı¾İÓĞĞ§--Ê×ÏÈ°ÑÊı¾İÎŞĞ§¼ÆÊıÖÃÁã£¬È»ºó¿´kalmanÂË²¨ÊÇ²»ÊÇÆô¶¯ÁË
-				*0·ÖÖ§£ºµ±Ç°°üÊı¾İÎŞĞ§--¹Ø±ÕkalmanÂË²¨¿ª¹Ø£¬ÎŞĞ§¼ÆÊıÔö¼Ó£¬kalmanÂË²¨Á¬ĞøĞÔ¼ÆÊıÇåÁã£¬×îºó¸ø³ö¶ÌÊ±ÎŞĞ§»òÕß³¤Ê±ÎŞĞ§µÄ±êÖ¾
+				*1åˆ†æ”¯ï¼šå½“å‰åŒ…æ•°æ®æœ‰æ•ˆ--é¦–å…ˆæŠŠæ•°æ®æ— æ•ˆè®¡æ•°ç½®é›¶ï¼Œç„¶åçœ‹kalmanæ»¤æ³¢æ˜¯ä¸æ˜¯å¯åŠ¨äº†
+				*0åˆ†æ”¯ï¼šå½“å‰åŒ…æ•°æ®æ— æ•ˆ--å…³é—­kalmanæ»¤æ³¢å¼€å…³ï¼Œæ— æ•ˆè®¡æ•°å¢åŠ ï¼Œkalmanæ»¤æ³¢è¿ç»­æ€§è®¡æ•°æ¸…é›¶ï¼Œæœ€åç»™å‡ºçŸ­æ—¶æ— æ•ˆæˆ–è€…é•¿æ—¶æ— æ•ˆçš„æ ‡å¿—
 				*/
 				if (s_IntStrct_int_navi->NaviKfMat.Effective_flg[2])
 				{
 					/**
-					*1·ÖÖ§£ºÉÏÒ»ÅÄÔÚËãkalmanÂË²¨ÄÇ¾Í¼ÌĞøËã£»»òÕß´¦ÓÚ¶ÌÊ±ÎŞĞ§ÆÚ¼äÒ²¼ÌĞøËã
-					*0·ÖÖ§£ºÉÏÒ»ÅÄÃ»ÓĞ¼ÆËãkalmanÂË²¨
+					*1åˆ†æ”¯ï¼šä¸Šä¸€æ‹åœ¨ç®—kalmanæ»¤æ³¢é‚£å°±ç»§ç»­ç®—ï¼›æˆ–è€…å¤„äºçŸ­æ—¶æ— æ•ˆæœŸé—´ä¹Ÿç»§ç»­ç®—
+					*0åˆ†æ”¯ï¼šä¸Šä¸€æ‹æ²¡æœ‰è®¡ç®—kalmanæ»¤æ³¢
 					*/
 					if ((0 < s_IntStrct_int_navi->NaviKfMat.Kalman_continuous_Cnt) || ((GPS_SHORT_TERM_LOSS == s_IntStrct_int_navi->NaviKfMat.Error_Code) && (0 != s_IntStrct_int_navi->NaviKfMat.Kalman_total_Cnt)))
 					{
 						/**
-						* ÎªÁËÔöÇ¿¿¨¶ûÂüÂË²¨µÄ¶¯Ì¬Ãô¸ĞĞÔ£¬Ôö¼Ó·½²î¾ØÕóµÄ¶¯Ì¬ÖØÆô¹¦ÄÜ
-						* µ±Á¿²â¸üĞÂÎÈ¶¨½øĞĞÁËÒ»¶ÎÊ±¼äÖ®ºó£¬½«·½²î¾ØÕó»Ö¸´ÖÁ³õÖµ×´Ì¬*/
+						* ä¸ºäº†å¢å¼ºå¡å°”æ›¼æ»¤æ³¢çš„åŠ¨æ€æ•æ„Ÿæ€§ï¼Œå¢åŠ æ–¹å·®çŸ©é˜µçš„åŠ¨æ€é‡å¯åŠŸèƒ½
+						* å½“é‡æµ‹æ›´æ–°ç¨³å®šè¿›è¡Œäº†ä¸€æ®µæ—¶é—´ä¹‹åï¼Œå°†æ–¹å·®çŸ©é˜µæ¢å¤è‡³åˆå€¼çŠ¶æ€*/
 						if (s_IntStrct_int_navi->NaviKfMat.reset_dynamic)
 						{
 							s_IntStrct_int_navi->NaviKfMat.reset_dynamic = 0;
@@ -1068,12 +1073,12 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 						s_IntStrct_int_navi->NaviKfMat.GPSData_abnormalCnt = 0;
 					}
 					else
-					{	/*Èç¹ûÉÏÒ»ÖÜÆÚÃ»ÓĞËã¿¨¶ûÂüÂË²¨£¬ÄÇ¾Í±íÊ¾£º
-						* 1£¬ÕâÒ»ÅÄÊı¾İÊÇµÚÒ»°üÓĞĞ§Êı¾İ
-						* 2£¬ÓĞĞ§Êı¾İÖĞ¶Ï¹ı
-						* ÕâÖÖÇé¿öÏÂ£¬¾ÍĞèÒªÅĞ¶ÏÉÏÒ»ÅÄÊı¾İµÄÓĞĞ§ĞÔEffective_flg[0]ÒÔ¼°Á½ÅÄÁ¬ĞøÊı¾İÔöÁ¿µÄÓĞĞ§ĞÔEffective_flg[1]*/
+					{	/*å¦‚æœä¸Šä¸€å‘¨æœŸæ²¡æœ‰ç®—å¡å°”æ›¼æ»¤æ³¢ï¼Œé‚£å°±è¡¨ç¤ºï¼š
+						* 1ï¼Œè¿™ä¸€æ‹æ•°æ®æ˜¯ç¬¬ä¸€åŒ…æœ‰æ•ˆæ•°æ®
+						* 2ï¼Œæœ‰æ•ˆæ•°æ®ä¸­æ–­è¿‡
+						* è¿™ç§æƒ…å†µä¸‹ï¼Œå°±éœ€è¦åˆ¤æ–­ä¸Šä¸€æ‹æ•°æ®çš„æœ‰æ•ˆæ€§Effective_flg[0]ä»¥åŠä¸¤æ‹è¿ç»­æ•°æ®å¢é‡çš„æœ‰æ•ˆæ€§Effective_flg[1]*/
 						if (s_IntStrct_int_navi->NaviKfMat.Effective_flg[0] && s_IntStrct_int_navi->NaviKfMat.Effective_flg[1])
-						{	/*Âú×ã£¬¾Í¿ªÆô¿¨¶ûÂüÂË²¨*/
+						{	/*æ»¡è¶³ï¼Œå°±å¼€å¯å¡å°”æ›¼æ»¤æ³¢*/
 							kalman_switch = 1;
 							s_IntStrct_int_navi->NaviKfMat.GPSData_abnormalCnt = 0;
 							s_IntStrct_int_navi->NaviKfMat.Cover_flg = 1;
@@ -1084,18 +1089,18 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 							s_IntStrct_int_navi->NaviKfMat.Delt_Cover[3] /= NAVI_COVER_STEPS;
 							s_IntStrct_int_navi->NaviKfMat.Delt_Cover[4] /= NAVI_COVER_STEPS;
 							s_IntStrct_int_navi->NaviKfMat.Delt_Cover[5] /= NAVI_COVER_STEPS;
-							/*±¾´Î¿¨¶ûÂüÂË²¨µÄÁ¿²âÎªÁã£¬ÒòÎªÒÑ¾­²úÉúĞŞÕıÁ¿Delt_CoverÁË*/
+							/*æœ¬æ¬¡å¡å°”æ›¼æ»¤æ³¢çš„é‡æµ‹ä¸ºé›¶ï¼Œå› ä¸ºå·²ç»äº§ç”Ÿä¿®æ­£é‡Delt_Coveräº†*/
 							memcpy(s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now, s_IntStrct_int_navi->NaviKfMat.GPS_Now, sizeof(s_IntStrct_int_navi->NaviKfMat.GPS_Now));
 						}
 						else
-						{	/*²»Âú×ã£¬¾Í¼ÌĞø²»Ëã*/
+						{	/*ä¸æ»¡è¶³ï¼Œå°±ç»§ç»­ä¸ç®—*/
 							kalman_switch = 0;
 						}
 					}
 				}
 				else
 				{
-					/*µ±Ç°ÅÄÊı¾İÎŞĞ§*/
+					/*å½“å‰æ‹æ•°æ®æ— æ•ˆ*/
 					kalman_switch = 0;
 					s_IntStrct_int_navi->NaviKfMat.GPSData_abnormalCnt++;
 					s_IntStrct_int_navi->NaviKfMat.Kalman_continuous_Cnt = 0;
@@ -1105,19 +1110,19 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 						{
 							if (200 < s_IntStrct_int_navi->NaviKfMat.GPSData_abnormalCnt)
 							{
-								/*·ÀÖ¹¼ÆÊıÆ÷Òç³ö*/
+								/*é˜²æ­¢è®¡æ•°å™¨æº¢å‡º*/
 								s_IntStrct_int_navi->NaviKfMat.GPSData_abnormalCnt = 66;
 							}
-							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_LONG_TERM_LOSS;/*ÎÀĞÇµ¼º½Êı¾İ³¤Ê±ÎŞĞ§£¬ÎŞĞ§´ÎÊı´óÓÚ10´Î*/
+							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_LONG_TERM_LOSS;/*å«æ˜Ÿå¯¼èˆªæ•°æ®é•¿æ—¶æ— æ•ˆï¼Œæ— æ•ˆæ¬¡æ•°å¤§äº10æ¬¡*/
 						}
 						else
 						{
-							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_SHORT_TERM_LOSS;/*ÎÀĞÇµ¼º½Êı¾İ¶ÌÊ±ÎŞĞ§£¬ÎŞĞ§´ÎÊıĞ¡ÓÚ10´Î*/
+							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_SHORT_TERM_LOSS;/*å«æ˜Ÿå¯¼èˆªæ•°æ®çŸ­æ—¶æ— æ•ˆï¼Œæ— æ•ˆæ¬¡æ•°å°äº10æ¬¡*/
 						}
 					}
 				}
 
-				/*kalmanÂË²¨¿ª¹Ø*/
+				/*kalmanæ»¤æ³¢å¼€å…³*/
 				if (kalman_switch)
 				{
 					kalman_switch = 0;
@@ -1125,16 +1130,16 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 					s_IntStrct_int_navi->NaviKfMat.Kalman_total_Cnt++;
 					if (1 == s_IntStrct_int_navi->NaviKfMat.Kalman_total_Cnt)
 					{
-						s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GNSS_PROCESSING;/*×éºÏµ¼º½×´Ì¬±êÊ¶*/
+						s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GNSS_PROCESSING;/*ç»„åˆå¯¼èˆªçŠ¶æ€æ ‡è¯†*/
 					}
 					else
 					{
 						if (1 == s_IntStrct_int_navi->NaviKfMat.Kalman_continuous_Cnt)
 						{
-							s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GPS_RESET;/*ÖØĞÂ×éºÏ×´Ì¬±êÊ¶*/
+							s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GPS_RESET;/*é‡æ–°ç»„åˆçŠ¶æ€æ ‡è¯†*/
 						}
 					}
-					/*²úÉúÁ¿²âÁ¿£¬Èç¹ûÊÇ¸Õ¿ªÊ¼×éºÏµÄ»òÕßÖØĞÂ×éºÏµÄ£¬ÓÉÓÚ½øĞĞ¹ıÊı¾İ¸²¸Ç²Ù×÷£¬ÕâÊ±µÄÁ¿²âÊı¾İÎª0*/
+					/*äº§ç”Ÿé‡æµ‹é‡ï¼Œå¦‚æœæ˜¯åˆšå¼€å§‹ç»„åˆçš„æˆ–è€…é‡æ–°ç»„åˆçš„ï¼Œç”±äºè¿›è¡Œè¿‡æ•°æ®è¦†ç›–æ“ä½œï¼Œè¿™æ—¶çš„é‡æµ‹æ•°æ®ä¸º0*/
 					cros(s_IntStrct_int_navi->SINSdata.OmgXYZ, s_IntStrct_int_navi->NaviKfMat.level_arm_reciver, s_IntStrct_int_navi->NaviKfMat.Vel_b_level_arm_reciver);
 #ifdef ONLY_POS
 					s_IntStrct_int_navi->NaviKfMat.Zk[0] = (s_IntStrct_int_navi->NaviKfMat.Pulse_SINS_Now[3] - s_IntStrct_int_navi->NaviKfMat.GPS_Now[3]) * NAVI_SCALE_LATLON;
@@ -1160,8 +1165,8 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 						s_IntStrct_int_navi->NaviKfMat.Hk, s_IntStrct_int_navi->NaviKfMat.Kk, s_IntStrct_int_navi->NaviKfMat.Zk, NAVI_KF_DX, NAVI_KF_DZ);
 
 					/**
-					*1·ÖÖ§£ºÂË²¨¿ÉÄæ£¨Õı³££©£¬½øÒ»²½½øĞĞĞŞÕıÁ¿ÓĞĞ§ĞÔÅĞ¶Ï¼°ÏŞ·ù
-					*0·ÖÖ§£ºÂË²¨²»¿ÉÄæ£¨Òì³££©£¬±êÖ¾ÖÃÎ»£¬ÂË²¨ÖØÆô*/
+					*1åˆ†æ”¯ï¼šæ»¤æ³¢å¯é€†ï¼ˆæ­£å¸¸ï¼‰ï¼Œè¿›ä¸€æ­¥è¿›è¡Œä¿®æ­£é‡æœ‰æ•ˆæ€§åˆ¤æ–­åŠé™å¹…
+					*0åˆ†æ”¯ï¼šæ»¤æ³¢ä¸å¯é€†ï¼ˆå¼‚å¸¸ï¼‰ï¼Œæ ‡å¿—ç½®ä½ï¼Œæ»¤æ³¢é‡å¯*/
 #ifdef Test
 					//if (6 == flg_fhase)
 					//{
@@ -1205,17 +1210,17 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 						//{
 						//}
 #endif // Test
-						/*×´Ì¬ÏòÁ¿Xk(ĞŞÕıÁ¿)µÄÏŞ·ùÒÔ¼°³¬ÏŞ´¦Àí*/
+						/*çŠ¶æ€å‘é‡Xk(ä¿®æ­£é‡)çš„é™å¹…ä»¥åŠè¶…é™å¤„ç†*/
 						if (0 == s_IntStrct_int_navi->Xk_judgement_function(s_IntStrct_int_navi->NaviKfMat.Xk))
 						{
-							s_IntStrct_int_navi->NaviKfMat.Xk_abnormalCnt++;/*Xk³¬ÏŞ¼ÆÊı*/
+							s_IntStrct_int_navi->NaviKfMat.Xk_abnormalCnt++;/*Xkè¶…é™è®¡æ•°*/
 						}
 						else
 						{
 							s_IntStrct_int_navi->NaviKfMat.Xk_abnormalCnt = 0;
 						}
 
-						/*·½²î¾ØÕóPxx¶Ô½ÇÏßÔªËØµÄÏŞ·ù¼°³¬ÏŞ´¦Àí
+						/*æ–¹å·®çŸ©é˜µPxxå¯¹è§’çº¿å…ƒç´ çš„é™å¹…åŠè¶…é™å¤„ç†
 						memset(s_IntStrct_int_navi->NaviKfMat.Pxx_state, 0, sizeof(s_IntStrct_int_navi->NaviKfMat.Pxx_state));
 						for (i = 0; i < NAVI_KF_DX; i++)
 						{
@@ -1238,13 +1243,13 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 							s_IntStrct_int_navi->NaviKfMat.Pxx_abnormalCnt = 0;
 						}
 
-						/*³¬ÏŞ¼ÆÊıÅĞ¶Ï*/
+						/*è¶…é™è®¡æ•°åˆ¤æ–­*/
 						if ((3 < s_IntStrct_int_navi->NaviKfMat.Pxx_abnormalCnt) || (10 <= s_IntStrct_int_navi->NaviKfMat.Xk_abnormalCnt))
 						{
-							s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GNSS_DIVERGENT;/*×éºÏµ¼º½·¢É¢×´Ì¬±êÊ¶*/
+							s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GNSS_DIVERGENT;/*ç»„åˆå¯¼èˆªå‘æ•£çŠ¶æ€æ ‡è¯†*/
 							s_IntStrct_int_navi->NaviKfMat.Kalman_continuous_Cnt = 0;
 							s_IntStrct_int_navi->NaviKfMat.Kalman_total_Cnt--;
-							s_IntStrct_int_navi->NaviKfMat.STR_flg = 0;/*ÖØÆô¿¨¶ûÂüÂË²¨*/
+							s_IntStrct_int_navi->NaviKfMat.STR_flg = 0;/*é‡å¯å¡å°”æ›¼æ»¤æ³¢*/
 							return;
 						}
 						else
@@ -1256,16 +1261,16 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 							s_IntStrct_int_navi->NaviKfMat.FdBk_flg = 1;
 							if (5 < s_IntStrct_int_navi->NaviKfMat.Kalman_continuous_Cnt)
 							{
-								s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GNSS_CONVERGENT;/*×éºÏµ¼º½ÊÕÁ²×´Ì¬±êÊ¶*/
+								s_IntStrct_int_navi->NaviKfMat.Error_Code = SINS_GNSS_CONVERGENT;/*ç»„åˆå¯¼èˆªæ”¶æ•›çŠ¶æ€æ ‡è¯†*/
 							}
 						}
 					}
 					else
-					{	/*ÂË²¨¾ØÕó²»¿ÉÄæ*/
-						s_IntStrct_int_navi->NaviKfMat.Error_Code = MATRIX_SINGULAR;/*¾ØÕó²»¿ÉÄæ×´Ì¬±êÊ¶*/
+					{	/*æ»¤æ³¢çŸ©é˜µä¸å¯é€†*/
+						s_IntStrct_int_navi->NaviKfMat.Error_Code = MATRIX_SINGULAR;/*çŸ©é˜µä¸å¯é€†çŠ¶æ€æ ‡è¯†*/
 						s_IntStrct_int_navi->NaviKfMat.Kalman_continuous_Cnt = 0;
 						s_IntStrct_int_navi->NaviKfMat.Kalman_total_Cnt--;
-						s_IntStrct_int_navi->NaviKfMat.STR_flg = 0;/*ÖØÆô¿¨¶ûÂüÂË²¨*/
+						s_IntStrct_int_navi->NaviKfMat.STR_flg = 0;/*é‡å¯å¡å°”æ›¼æ»¤æ³¢*/
 						return;
 					}
 				}
@@ -1286,12 +1291,12 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 					{
 						if (200 < s_IntStrct_int_navi->NaviKfMat.GPSData_abnormalCnt)
 						{
-							/*·ÀÖ¹¼ÆÊıÆ÷Òç³ö*/
+							/*é˜²æ­¢è®¡æ•°å™¨æº¢å‡º*/
 							s_IntStrct_int_navi->NaviKfMat.GPSData_abnormalCnt = 66;
 						}
 						if (!s_IntStrct_int_navi->NaviKfMat.clock_abnormal)
 						{
-							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_LONG_TERM_LOSS;/*ÎÀĞÇµ¼º½Êı¾İ³¤Ê±ÎŞĞ§£¬ÎŞĞ§´ÎÊı´óÓÚ10´Î*/
+							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_LONG_TERM_LOSS;/*å«æ˜Ÿå¯¼èˆªæ•°æ®é•¿æ—¶æ— æ•ˆï¼Œæ— æ•ˆæ¬¡æ•°å¤§äº10æ¬¡*/
 						}
 						else
 						{
@@ -1302,7 +1307,7 @@ void integral_navigation_measurement_update(NAVI_INPUT* s_Nain_int_navi, INTERNA
 					{
 						if (!s_IntStrct_int_navi->NaviKfMat.clock_abnormal)
 						{
-							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_SHORT_TERM_LOSS;/*ÎÀĞÇµ¼º½Êı¾İ¶ÌÊ±ÎŞĞ§£¬ÎŞĞ§´ÎÊıĞ¡ÓÚ10´Î*/
+							s_IntStrct_int_navi->NaviKfMat.Error_Code = GPS_SHORT_TERM_LOSS;/*å«æ˜Ÿå¯¼èˆªæ•°æ®çŸ­æ—¶æ— æ•ˆï¼Œæ— æ•ˆæ¬¡æ•°å°äº10æ¬¡*/
 						}
 						else
 						{
@@ -1367,7 +1372,7 @@ void gps_data_process_BLH_VXYZ(double* pos_blh, double* vel_ecef, double* gps_no
 
 void trigger_internel(INTERNAL* s_IntStrct_trigger, NAVI_INPUT* s_Nain_trigger)
 {
-	/*Ê×´Î¶¨Î»ºó¿ªÆôÖÜÆÚĞÔ´¥·¢Âö³å±êÖ¾¼°Êı¾İ±êÖ¾¹¦ÄÜ*/
+	/*é¦–æ¬¡å®šä½åå¼€å¯å‘¨æœŸæ€§è§¦å‘è„‰å†²æ ‡å¿—åŠæ•°æ®æ ‡å¿—åŠŸèƒ½*/
 	if (s_Nain_trigger->Gnss.LCT_flg)
 	{
 		s_Nain_trigger->Gnss.Pulse_flg = 1;
@@ -1378,7 +1383,7 @@ void trigger_internel(INTERNAL* s_IntStrct_trigger, NAVI_INPUT* s_Nain_trigger)
 		s_Nain_trigger->Gnss.Pulse_flg = 0;
 		s_Nain_trigger->Gnss.Data_flg = 0;
 	}
-	/*¶¨Î»±êÖ¾ÖÜÆÚÒì³£ÅĞ¶Ï*/
+	/*å®šä½æ ‡å¿—å‘¨æœŸå¼‚å¸¸åˆ¤æ–­*/
 	if (s_IntStrct_trigger->NaviKfMat.LCT_Cnt > 0)
 	{
 		if (s_IntStrct_trigger->NaviKfMat.LCT_Flg_Cycle_Count > (unsigned int)((double)s_IntStrct_trigger->NaviKfMat.mucnt * 1.5))
@@ -1396,7 +1401,7 @@ void trigger_internel(INTERNAL* s_IntStrct_trigger, NAVI_INPUT* s_Nain_trigger)
 
 void trigger_externel(INTERNAL* s_IntStrct_trigger, NAVI_INPUT* s_Nain_trigger)
 {
-	/*Âö³åÖÜÆÚÒì³£ÅĞ¶Ï*/
+	/*è„‰å†²å‘¨æœŸå¼‚å¸¸åˆ¤æ–­*/
 	if (s_IntStrct_trigger->NaviKfMat.Pulse_Cnt > 0)
 	{
 		if (s_IntStrct_trigger->NaviKfMat.Pulse_Cycle_Count > (unsigned int)((double)s_IntStrct_trigger->NaviKfMat.mucnt * 1.5))
@@ -1410,7 +1415,7 @@ void trigger_externel(INTERNAL* s_IntStrct_trigger, NAVI_INPUT* s_Nain_trigger)
 			s_IntStrct_trigger->NaviKfMat.Error_Code = PULSE_CYCLE_OVER_FRE;
 		}
 	}
-	/*Êı¾İÖÜÆÚÒì³£ÅĞ¶Ï*/
+	/*æ•°æ®å‘¨æœŸå¼‚å¸¸åˆ¤æ–­*/
 	if (s_IntStrct_trigger->NaviKfMat.Data_Cnt > 0)
 	{
 		if (s_IntStrct_trigger->NaviKfMat.Data_Cycle_Count > (unsigned int)((double)s_IntStrct_trigger->NaviKfMat.mucnt * 1.5))
@@ -1536,7 +1541,7 @@ void integral_navigation_fix_AVP(INTERNAL* s_IntStrct_fix)
 		{
 			s_IntStrct_fix->NaviKfMat.Xk[i] = (1.0 - SINS_COEF_FB) * s_IntStrct_fix->NaviKfMat.Xk[i];
 		}
-		/*³É¹¦ĞŞÕıÖ®ºó£¬±£´æµ±Ç°µÄ×´Ì¬¼°·½²î£¬¹©Ê±¼ä¸üĞÂÈÈÆô¶¯Ê±Ê¹ÓÃ*/
+		/*æˆåŠŸä¿®æ­£ä¹‹åï¼Œä¿å­˜å½“å‰çš„çŠ¶æ€åŠæ–¹å·®ï¼Œä¾›æ—¶é—´æ›´æ–°çƒ­å¯åŠ¨æ—¶ä½¿ç”¨*/
 		s_IntStrct_fix->NaviKfMat.kalman_gapping_time = 0.0;
 		memcpy(s_IntStrct_fix->NaviKfMat.Xk_latest, s_IntStrct_fix->NaviKfMat.Xk, sizeof(s_IntStrct_fix->NaviKfMat.Xk_latest));
 		memcpy(s_IntStrct_fix->NaviKfMat.Pxx_latest, s_IntStrct_fix->NaviKfMat.Pxx, sizeof(s_IntStrct_fix->NaviKfMat.Pxx_latest));
@@ -1602,7 +1607,7 @@ void integral_navigation_fix_AVPED(INTERNAL* s_IntStrct_fix)
 		{
 			s_IntStrct_fix->NaviKfMat.Xk[i] = (1.0 - SINS_COEF_FB) * s_IntStrct_fix->NaviKfMat.Xk[i];
 		}
-		/*³É¹¦ĞŞÕıÖ®ºó£¬±£´æµ±Ç°µÄ×´Ì¬¼°·½²î£¬¹©Ê±¼ä¸üĞÂÈÈÆô¶¯Ê±Ê¹ÓÃ*/
+		/*æˆåŠŸä¿®æ­£ä¹‹åï¼Œä¿å­˜å½“å‰çš„çŠ¶æ€åŠæ–¹å·®ï¼Œä¾›æ—¶é—´æ›´æ–°çƒ­å¯åŠ¨æ—¶ä½¿ç”¨*/
 		s_IntStrct_fix->NaviKfMat.kalman_gapping_time = 0.0;
 		memcpy(s_IntStrct_fix->NaviKfMat.Xk_latest, s_IntStrct_fix->NaviKfMat.Xk, sizeof(s_IntStrct_fix->NaviKfMat.Xk_latest));
 		memcpy(s_IntStrct_fix->NaviKfMat.Pxx_latest, s_IntStrct_fix->NaviKfMat.Pxx, sizeof(s_IntStrct_fix->NaviKfMat.Pxx_latest));
@@ -1716,7 +1721,7 @@ bool_t Leverness(INTERNAL* internal_level, NAVI_INPUT* s_Nain_CA)
 			internal_level->SINSdata.Att[1] = -Safe_atan2(internal_level->SINSdata.mean_acc_CA[0], internal_level->SINSdata.mean_acc_CA[2]);
 			internal_level->SINSdata.Att[2] = s_Nain_CA->Avp0[2];
 
-			//³õÊ¼×ËÌ¬³É¹¦»ñÈ¡
+			//åˆå§‹å§¿æ€æˆåŠŸè·å–
 			Diffusion_Att(
 				internal_level->SINSdata.Att,
 				internal_level->SINSdata.Cnb,
@@ -1771,7 +1776,7 @@ bool_t Coarse_Align(INTERNAL* s_IntStrct_CA, NAVI_INPUT* s_Nain_CA)
 	/*recording pos-ib at middle time*/
 	if ((s_IntStrct_CA->SINSdata.Num >= s_IntStrct_CA->SINSdata.DurNum_CA / 2) && (0 == s_IntStrct_CA->SINSdata.CA_Half_flg))
 	{
-		/*±êÖ¾Î»£¬±íÊ¾ÒÑ¾­¼ÇÂ¼¹ıÖĞ¼äÎ»ÖÃÁË*/
+		/*æ ‡å¿—ä½ï¼Œè¡¨ç¤ºå·²ç»è®°å½•è¿‡ä¸­é—´ä½ç½®äº†*/
 		s_IntStrct_CA->SINSdata.CA_Half_flg = 1;
 		s_IntStrct_CA->SINSdata.CA_Half_Num = s_IntStrct_CA->SINSdata.Num;
 		for (i = 0; i < 3; i++)
@@ -1823,7 +1828,7 @@ bool_t Coarse_Align(INTERNAL* s_IntStrct_CA, NAVI_INPUT* s_Nain_CA)
 
 		/*step1: get the Tran_matrix of ib to in*/
 		DoubleVectortoQnb(Pos_in_mid, Pos_in_end, s_IntStrct_CA->SINSdata.Pos_ib_mid_CA, s_IntStrct_CA->SINSdata.Pos_ib_end_CA, qinib);
-		/*step2: get the Tran_matrix of ib to n£¬qni0 is quarters of in-to-n*/
+		/*step2: get the Tran_matrix of ib to nï¼Œqni0 is quarters of in-to-n*/
 		qmul(qnib, qnin, qinib);
 		/*step2: get the Tran_matrix of b to n, qibb is quarters of b-to-ib*/
 		qmul(s_IntStrct_CA->SINSdata.Qnb, qnib, s_IntStrct_CA->SINSdata.qibb_CA);
@@ -1903,7 +1908,7 @@ bool_t Fine_Align(KALMANFILTER_ALIG* AligKfMat, INTERNAL* IntStrct_align)
 		if (AligKfMat->matrix_inv_flg)
 		{
 			memset(AligKfMat->Pxx_State, 0, sizeof(AligKfMat->Pxx_State));
-			/*·½²î¾ØÕó¶Ô½ÇÏßÔªËØÏŞ·ù
+			/*æ–¹å·®çŸ©é˜µå¯¹è§’çº¿å…ƒç´ é™å¹…
 			for (i = 0; i < ALIG_DX; i++)
 			{
 				Pxx_Constrain(i,
@@ -1915,7 +1920,7 @@ bool_t Fine_Align(KALMANFILTER_ALIG* AligKfMat, INTERNAL* IntStrct_align)
 				cnt = cnt + (unsigned char)AligKfMat->Pxx_State[i];
 			}*/
 
-			/*¼ì²éÊÇ·ñÓĞÄ³¸ö¶Ô½ÇÏßÔªËØ³¬ÏŞ*/
+			/*æ£€æŸ¥æ˜¯å¦æœ‰æŸä¸ªå¯¹è§’çº¿å…ƒç´ è¶…é™*/
 			if (0 != cnt)
 			{
 				AligKfMat->Pxx_over_max_cnt++;
@@ -1925,7 +1930,7 @@ bool_t Fine_Align(KALMANFILTER_ALIG* AligKfMat, INTERNAL* IntStrct_align)
 				AligKfMat->Pxx_over_max_cnt = 0;
 			}
 
-			/*Á¬ĞøÎå´Î¾ù´óÓÚÉÏÏŞ¾ÍÖØÆô*/
+			/*è¿ç»­äº”æ¬¡å‡å¤§äºä¸Šé™å°±é‡å¯*/
 			if (AligKfMat->Pxx_over_max_cnt > 5)
 			{
 				AligKfMat->Pxx_over_max_cnt = 0;
@@ -1946,14 +1951,14 @@ bool_t Fine_Align(KALMANFILTER_ALIG* AligKfMat, INTERNAL* IntStrct_align)
 				IntStrct_align->SINSdata.Venu[1] = IntStrct_align->SINSdata.Venu[1] - AligKfMat->Xk[4] * ALIG_COEF_FB;
 				AligKfMat->Xk[3] = AligKfMat->Xk[3] * (1.0 - ALIG_COEF_FB);
 				AligKfMat->Xk[4] = AligKfMat->Xk[4] * (1.0 - ALIG_COEF_FB);
-				/*ĞèÒªÇåÁã*/
+				/*éœ€è¦æ¸…é›¶*/
 				AligKfMat->Xk[5] = 0.0;
 				AligKfMat->Xk[6] = 0.0;
 			}
 		}
 		else
 		{
-			/*¾ØÕó²»¿ÉÄæ£¬ÖØÆô*/
+			/*çŸ©é˜µä¸å¯é€†ï¼Œé‡å¯*/
 			AligKfMat->anlgn_init_flg = 0;
 		}
 	}
@@ -1968,7 +1973,7 @@ bool_t Fine_Align(KALMANFILTER_ALIG* AligKfMat, INTERNAL* IntStrct_align)
 	AlignKf_PxxDiag[6] = AligKfMat->Pxx[48];
 #endif // Test
 
-	/*¾«¶Ô×¼¼ÆÊ±½áÊø£¬¾«¶Ô×¼Íê³É*/
+	/*ç²¾å¯¹å‡†è®¡æ—¶ç»“æŸï¼Œç²¾å¯¹å‡†å®Œæˆ*/
 	if (IntStrct_align->SINSdata.Num >= IntStrct_align->SINSdata.DurNum_FA)
 	{
 		memcpy(IntStrct_align->SINSdata.Att_FA, IntStrct_align->SINSdata.Att, sizeof(IntStrct_align->SINSdata.Att_FA));
@@ -1988,7 +1993,7 @@ bool_t levelness_Align(KALMANFILTER_LVL* LvlKfMat, INTERNAL* IntStrct_align)
 	if (!LvlKfMat->anlgn_init_flg)
 	{
 		LvlKfMat->anlgn_init_flg = 1;
-		/*¼ÆËã²»Ë®Æ½¶ÈµÄÊ±ºò½«º½Ïò½ÇÇåÁã*/
+		/*è®¡ç®—ä¸æ°´å¹³åº¦çš„æ—¶å€™å°†èˆªå‘è§’æ¸…é›¶*/
 		IntStrct_align->SINSdata.Att[2] = 0.0;
 		Diffusion_Att(
 			IntStrct_align->SINSdata.Att,
@@ -2027,7 +2032,7 @@ bool_t levelness_Align(KALMANFILTER_LVL* LvlKfMat, INTERNAL* IntStrct_align)
 		IntStrct_align->SINSdata.Att
 	);
 
-	/*Ä£ĞÍ¸Ä½ø£¬×´Ì¬ÏòÁ¿ÖĞµÄÍÓÂİÁãÆ«ĞŞ¸ÄÎªµ¯ÌåÏµµÄÁãÆ«*/
+	/*æ¨¡å‹æ”¹è¿›ï¼ŒçŠ¶æ€å‘é‡ä¸­çš„é™€èºé›¶åä¿®æ”¹ä¸ºå¼¹ä½“ç³»çš„é›¶å*/
 	LvlKfMat->Ft[4] = -1.0 * IntStrct_align->SINSdata.Cnb[0] * LvlKfMat->ntstu;
 	LvlKfMat->Ft[5] = -1.0 * IntStrct_align->SINSdata.Cnb[1] * LvlKfMat->ntstu;
 	LvlKfMat->Ft[10] = -1.0 * IntStrct_align->SINSdata.Cnb[3] * LvlKfMat->ntstu;
@@ -2061,11 +2066,11 @@ bool_t levelness_Align(KALMANFILTER_LVL* LvlKfMat, INTERNAL* IntStrct_align)
 		LevelKf_PxxDiag[5] = LvlKfMat->Pxx[35];
 #endif // Test
 
-		/*¼ì²é¾ØÕóÊÇ·ñ¿ÉÄæ*/
+		/*æ£€æŸ¥çŸ©é˜µæ˜¯å¦å¯é€†*/
 		if (LvlKfMat->matrix_inv_flg)
 		{
 			memset(LvlKfMat->Pxx_State, 0, sizeof(LvlKfMat->Pxx_State));
-			/*·½²î¾ØÕó¶Ô½ÇÏßÔªËØÏŞ·ù*/
+			/*æ–¹å·®çŸ©é˜µå¯¹è§’çº¿å…ƒç´ é™å¹…*/
 			for (i = 0; i < LVL_DX; i++)
 			{
 				Pxx_Constrain(i,
@@ -2076,7 +2081,7 @@ bool_t levelness_Align(KALMANFILTER_LVL* LvlKfMat, INTERNAL* IntStrct_align)
 					LVL_DX);
 				cnt = cnt + (unsigned char)LvlKfMat->Pxx_State[i];
 			}
-			/*¼ì²éÊÇ·ñÓĞÄ³¸ö¶Ô½ÇÏßÔªËØ³¬ÏŞ*/
+			/*æ£€æŸ¥æ˜¯å¦æœ‰æŸä¸ªå¯¹è§’çº¿å…ƒç´ è¶…é™*/
 			if (0 != cnt)
 			{
 				LvlKfMat->Pxx_over_max_cnt++;
@@ -2086,16 +2091,16 @@ bool_t levelness_Align(KALMANFILTER_LVL* LvlKfMat, INTERNAL* IntStrct_align)
 				LvlKfMat->Pxx_over_max_cnt = 0;
 			}
 
-			/*ÈôÁ¬Ğø5´Î³¬ÏŞ¾ÍÖØÆôÂË²¨Æ÷*/
+			/*è‹¥è¿ç»­5æ¬¡è¶…é™å°±é‡å¯æ»¤æ³¢å™¨*/
 			if (LvlKfMat->Pxx_over_max_cnt > 5)
 			{
-				/*Á¬ĞøÎå´Î¾ù´óÓÚÉÏÏŞ¾ÍÖØÆô*/
+				/*è¿ç»­äº”æ¬¡å‡å¤§äºä¸Šé™å°±é‡å¯*/
 				LvlKfMat->Pxx_over_max_cnt = 0;
 				LvlKfMat->anlgn_init_flg = 0;
 			}
 			else
 			{
-				/*×ËÌ¬ĞŞÕı*/
+				/*å§¿æ€ä¿®æ­£*/
 				atterr[0] = LvlKfMat->Xk[0] * LVL_COEF_FB;
 				atterr[1] = LvlKfMat->Xk[1] * LVL_COEF_FB;
 				qdelphi(IntStrct_align->SINSdata.Qnb, atterr);
@@ -2116,13 +2121,13 @@ bool_t levelness_Align(KALMANFILTER_LVL* LvlKfMat, INTERNAL* IntStrct_align)
 				LvlKfMat->Xk[0] = LvlKfMat->Xk[0] * (1.0 - LVL_COEF_FB);
 				LvlKfMat->Xk[1] = LvlKfMat->Xk[1] * (1.0 - LVL_COEF_FB);
 
-				/*ËÙ¶ÈĞŞÕı*/
+				/*é€Ÿåº¦ä¿®æ­£*/
 				IntStrct_align->SINSdata.Venu[0] = IntStrct_align->SINSdata.Venu[0] - LvlKfMat->Xk[2] * LVL_COEF_FB;
 				IntStrct_align->SINSdata.Venu[1] = IntStrct_align->SINSdata.Venu[1] - LvlKfMat->Xk[3] * LVL_COEF_FB;
 				LvlKfMat->Xk[2] = LvlKfMat->Xk[2] * (1.0 - LVL_COEF_FB);
 				LvlKfMat->Xk[3] = LvlKfMat->Xk[3] * (1.0 - LVL_COEF_FB);
 
-				/*ÁãÆ«ĞŞÕı*/
+				/*é›¶åä¿®æ­£*/
 				IntStrct_align->SINSdata.Inseb[0] += IntStrct_align->SINSdata.Cbn[0] * LvlKfMat->Xk[4] + IntStrct_align->SINSdata.Cbn[1] * LvlKfMat->Xk[5];
 				IntStrct_align->SINSdata.Inseb[1] += IntStrct_align->SINSdata.Cbn[3] * LvlKfMat->Xk[4] + IntStrct_align->SINSdata.Cbn[4] * LvlKfMat->Xk[5];
 				LvlKfMat->Xk[4] = 0.0;
@@ -2131,7 +2136,7 @@ bool_t levelness_Align(KALMANFILTER_LVL* LvlKfMat, INTERNAL* IntStrct_align)
 		}
 		else
 		{
-			/*¾ØÕó²»¿ÉÄæ£¬ÖØÆô*/
+			/*çŸ©é˜µä¸å¯é€†ï¼Œé‡å¯*/
 			LvlKfMat->anlgn_init_flg = 0;
 			return 0;
 		}
@@ -2226,10 +2231,10 @@ void sins_update(INTERNAL* s_IntStrct_SINS, double* Avp0)
 		memcpy(s_IntStrct_SINS->SINSdata.Venu, &Avp0[3], 3 * sizeof(double));
 		s_IntStrct_SINS->SINSdata.Lat = Avp0[6]; s_IntStrct_SINS->SINSdata.Lon = Avp0[7]; s_IntStrct_SINS->SINSdata.Alt = Avp0[8];
 		Earth(&s_IntStrct_SINS->eth, s_IntStrct_SINS->SINSdata.Venu, s_IntStrct_SINS->SINSdata.Lat, s_IntStrct_SINS->SINSdata.Alt);
-		s_IntStrct_SINS->NaviKfMat.Error_Code = SINS_PROCESSING;/*¹ßĞÔµ¼º½×´Ì¬±êÊ¶*/
+		s_IntStrct_SINS->NaviKfMat.Error_Code = SINS_PROCESSING;/*æƒ¯æ€§å¯¼èˆªçŠ¶æ€æ ‡è¯†*/
 		if (s_IntStrct_SINS->SINSdata.Num_SINS >= 1)
 		{
-			s_IntStrct_SINS->NaviKfMat.Error_Code = SINS_RESET;/*¹ßĞÔµ¼º½ÖØÖÃ*/
+			s_IntStrct_SINS->NaviKfMat.Error_Code = SINS_RESET;/*æƒ¯æ€§å¯¼èˆªé‡ç½®*/
 		}
 #ifdef ZNPZ_INS
 		for (i = 0; i < 3; i++)
@@ -2250,7 +2255,7 @@ void sins_update(INTERNAL* s_IntStrct_SINS, double* Avp0)
 	{
 		s_IntStrct_SINS->SINSdata.Num_SINS = 0x0000000F;
 	}
-	/*¼ÆËãÖĞ¼äÊ±¿ÌËÙ¶ÈºÍÎ»ÖÃ£¬ÓÃÓÚ¼ÆËãÏà¹ØµØÇò²ÎÊı*/
+	/*è®¡ç®—ä¸­é—´æ—¶åˆ»é€Ÿåº¦å’Œä½ç½®ï¼Œç”¨äºè®¡ç®—ç›¸å…³åœ°çƒå‚æ•°*/
 	Vel_mid[0] = s_IntStrct_SINS->SINSdata.Venu[0] + s_IntStrct_SINS->SINSdata.Acc_n[0] * nts2;
 	Vel_mid[1] = s_IntStrct_SINS->SINSdata.Venu[1] + s_IntStrct_SINS->SINSdata.Acc_n[1] * nts2;
 	Vel_mid[2] = s_IntStrct_SINS->SINSdata.Venu[2] + s_IntStrct_SINS->SINSdata.Acc_n[2] * nts2;
@@ -2259,7 +2264,7 @@ void sins_update(INTERNAL* s_IntStrct_SINS, double* Avp0)
 	Pos_mid[2] = s_IntStrct_SINS->SINSdata.Alt + Vel_mid[2] * nts2;
 	Earth(&s_IntStrct_SINS->eth, Vel_mid, Pos_mid[0], Pos_mid[2]);
 
-	/*Step1: ËÙ¶È¸üĞÂ¼ÆËã*/
+	/*Step1: é€Ÿåº¦æ›´æ–°è®¡ç®—*/
 	qmulv(s_IntStrct_SINS->SINSdata.Qnb, s_IntStrct_SINS->SINSdata.AccXYZ, s_IntStrct_SINS->SINSdata.sfn);
 	wnin_temp[0] = -s_IntStrct_SINS->eth.wnin[0] * nts2;
 	wnin_temp[1] = -s_IntStrct_SINS->eth.wnin[1] * nts2;
@@ -2273,7 +2278,7 @@ void sins_update(INTERNAL* s_IntStrct_SINS, double* Avp0)
 	s_IntStrct_SINS->SINSdata.Venu_latest[2] = s_IntStrct_SINS->SINSdata.Venu[2] + s_IntStrct_SINS->SINSdata.Acc_n[2] * s_IntStrct_SINS->SINSdata.nts;
 	s_IntStrct_SINS->SINSdata.Vel = norm3(s_IntStrct_SINS->SINSdata.Venu_latest);
 
-	/*Step2: Î»ÖÃ¸üĞÂ¼ÆËã*/
+	/*Step2: ä½ç½®æ›´æ–°è®¡ç®—*/
 	s_IntStrct_SINS->SINSdata.Lat += (s_IntStrct_SINS->SINSdata.Venu[1] + s_IntStrct_SINS->SINSdata.Venu_latest[1]) / s_IntStrct_SINS->eth.RMh * 0.5 * s_IntStrct_SINS->SINSdata.nts;
 	s_IntStrct_SINS->SINSdata.Lon += (s_IntStrct_SINS->SINSdata.Venu[0] + s_IntStrct_SINS->SINSdata.Venu_latest[0]) / s_IntStrct_SINS->eth.clRNh * 0.5 * s_IntStrct_SINS->SINSdata.nts;
 	s_IntStrct_SINS->SINSdata.Alt += (s_IntStrct_SINS->SINSdata.Venu[2] + s_IntStrct_SINS->SINSdata.Venu_latest[2]) * 0.5 * s_IntStrct_SINS->SINSdata.nts;
@@ -2281,7 +2286,7 @@ void sins_update(INTERNAL* s_IntStrct_SINS, double* Avp0)
 	s_IntStrct_SINS->SINSdata.Venu[1] = s_IntStrct_SINS->SINSdata.Venu_latest[1];
 	s_IntStrct_SINS->SINSdata.Venu[2] = s_IntStrct_SINS->SINSdata.Venu_latest[2];
 
-	/*Step3: ×ËÌ¬¸üĞÂ¼ÆËã*/
+	/*Step3: å§¿æ€æ›´æ–°è®¡ç®—*/
 	wnin_temp[0] = s_IntStrct_SINS->eth.wnin[0] * s_IntStrct_SINS->SINSdata.nts;
 	wnin_temp[1] = s_IntStrct_SINS->eth.wnin[1] * s_IntStrct_SINS->SINSdata.nts;
 	wnin_temp[2] = s_IntStrct_SINS->eth.wnin[2] * s_IntStrct_SINS->SINSdata.nts;
@@ -2304,10 +2309,10 @@ void self_align_kf_Init(KALMANFILTER_ALIG* AligKfMat)
 	memset(AligKfMat->Xk, 0, sizeof(AligKfMat->Xk));
 	memset(AligKfMat->Zk, 0, sizeof(AligKfMat->Zk));
 
-	/*Á¿²âÔëÉù*/
+	/*é‡æµ‹å™ªå£°*/
 	AligKfMat->Rk[0] = ALIG_KF_VELMEA_XY * ALIG_KF_VELMEA_XY;
 	AligKfMat->Rk[3] = ALIG_KF_VELMEA_XY * ALIG_KF_VELMEA_XY;
-	/*ÏµÍ³ÔëÉù*/
+	/*ç³»ç»Ÿå™ªå£°*/
 	AligKfMat->Qk[0] = NAVI_KF_WEB * NAVI_KF_WEB * AligKfMat->ntstu * 0.0001;
 	AligKfMat->Qk[8] = NAVI_KF_WEB * NAVI_KF_WEB * AligKfMat->ntstu * 0.0001;
 	AligKfMat->Qk[16] = NAVI_KF_WEB * NAVI_KF_WEB * AligKfMat->ntstu * 0.0001;
@@ -2315,13 +2320,13 @@ void self_align_kf_Init(KALMANFILTER_ALIG* AligKfMat)
 	AligKfMat->Qk[32] = AligKfMat->Rk[3] * ALIG_KF_Rk_to_Qk;
 	AligKfMat->Qk[40] = 0.0;
 	AligKfMat->Qk[48] = 0.0;
-	/*ÏµÍ³ÔëÉù×ª»»¾ØÕó*/
+	/*ç³»ç»Ÿå™ªå£°è½¬æ¢çŸ©é˜µ*/
 	AligKfMat->Gk[0] = 1.0; AligKfMat->Gk[8] = 1.0; AligKfMat->Gk[16] = 1.0;
 	AligKfMat->Gk[24] = 1.0; AligKfMat->Gk[32] = 1.0; AligKfMat->Gk[40] = 1.0;
 	AligKfMat->Gk[48] = 1.0;
-	/*Á¿²â¾ØÕó*/
+	/*é‡æµ‹çŸ©é˜µ*/
 	AligKfMat->Hk[3] = 1.0; AligKfMat->Hk[11] = 1.0;
-	/*Ğ­·½²î¾ØÕó¶Ô½ÇÏß*/
+	/*åæ–¹å·®çŸ©é˜µå¯¹è§’çº¿*/
 	AligKfMat->Pxx[0] = ALIG_Pxx_PHI_EN;
 	AligKfMat->Pxx[8] = ALIG_Pxx_PHI_EN;
 	AligKfMat->Pxx[16] = ALIG_Pxx_PHI_U;
@@ -2329,15 +2334,15 @@ void self_align_kf_Init(KALMANFILTER_ALIG* AligKfMat)
 	AligKfMat->Pxx[32] = ALIG_Pxx_VEL_EN;
 	AligKfMat->Pxx[40] = ALIG_Pxx_EB * 10000.0;
 	AligKfMat->Pxx[48] = ALIG_Pxx_EB * 10000.0;
-	/*·½²î¾ØÕó¶Ô½ÇÏßÔªËØÏÂÏŞÉèÖÃ*/
-	AligKfMat->Pxx_min[0] = ALIG_Pxx_MIN_PHI_EN;       /*¶«ÏòÎó²î½Ç·½²î*/
-	AligKfMat->Pxx_min[1] = ALIG_Pxx_MIN_PHI_EN;	   /*±±ÏòÎó²î½Ç·½²î*/
-	AligKfMat->Pxx_min[2] = ALIG_Pxx_MIN_PHI_U;        /*ÌìÏòÎó²î½Ç·½²î*/
-	AligKfMat->Pxx_min[3] = ALIG_Pxx_MIN_VEL_EN;	   /*¶«ÏòËÙ¶ÈÎó²î·½²î*/
-	AligKfMat->Pxx_min[4] = ALIG_Pxx_MIN_VEL_EN;	   /*±±ÏòËÙ¶ÈÎó²î·½²î*/
-	AligKfMat->Pxx_min[5] = ALIG_Pxx_MIN_EB_N;		   /*ÍÓÂİµÈĞ§¶«ÏòÁãÆ«·½²î*/
-	AligKfMat->Pxx_min[6] = ALIG_Pxx_MIN_EB_U;         /*ÍÓÂİµÈĞ§±±ÏòÁãÆ«·½²î*/
-	/*·½²î¾ØÕó¶Ô½ÇÏßÔªËØÉÏÏŞÉèÖÃ*/
+	/*æ–¹å·®çŸ©é˜µå¯¹è§’çº¿å…ƒç´ ä¸‹é™è®¾ç½®*/
+	AligKfMat->Pxx_min[0] = ALIG_Pxx_MIN_PHI_EN;       /*ä¸œå‘è¯¯å·®è§’æ–¹å·®*/
+	AligKfMat->Pxx_min[1] = ALIG_Pxx_MIN_PHI_EN;	   /*åŒ—å‘è¯¯å·®è§’æ–¹å·®*/
+	AligKfMat->Pxx_min[2] = ALIG_Pxx_MIN_PHI_U;        /*å¤©å‘è¯¯å·®è§’æ–¹å·®*/
+	AligKfMat->Pxx_min[3] = ALIG_Pxx_MIN_VEL_EN;	   /*ä¸œå‘é€Ÿåº¦è¯¯å·®æ–¹å·®*/
+	AligKfMat->Pxx_min[4] = ALIG_Pxx_MIN_VEL_EN;	   /*åŒ—å‘é€Ÿåº¦è¯¯å·®æ–¹å·®*/
+	AligKfMat->Pxx_min[5] = ALIG_Pxx_MIN_EB_N;		   /*é™€èºç­‰æ•ˆä¸œå‘é›¶åæ–¹å·®*/
+	AligKfMat->Pxx_min[6] = ALIG_Pxx_MIN_EB_U;         /*é™€èºç­‰æ•ˆåŒ—å‘é›¶åæ–¹å·®*/
+	/*æ–¹å·®çŸ©é˜µå¯¹è§’çº¿å…ƒç´ ä¸Šé™è®¾ç½®*/
 	AligKfMat->Pxx_max[0] = 1000.0 * AligKfMat->Pxx[0];
 	AligKfMat->Pxx_max[1] = 1000.0 * AligKfMat->Pxx[8];
 	AligKfMat->Pxx_max[2] = 1000.0 * AligKfMat->Pxx[16];
@@ -2362,41 +2367,41 @@ void levelness_kf_Init(KALMANFILTER_LVL* LvlKfMat)
 	memset(LvlKfMat->Xk, 0, sizeof(LvlKfMat->Xk));
 	memset(LvlKfMat->Zk, 0, sizeof(LvlKfMat->Zk));
 
-	/*Á¿²âÔëÉù*/
+	/*é‡æµ‹å™ªå£°*/
 	LvlKfMat->Rk[0] = LVL_KF_VELMEA_XY * LVL_KF_VELMEA_XY;
 	LvlKfMat->Rk[3] = LVL_KF_VELMEA_XY * LVL_KF_VELMEA_XY;
-	/*ÏµÍ³ÔëÉù*/
+	/*ç³»ç»Ÿå™ªå£°*/
 	LvlKfMat->Qk[0] = LVL_Qk_PHI_EN * LvlKfMat->ntstu * tmp;
 	LvlKfMat->Qk[7] = LVL_Qk_PHI_EN * LvlKfMat->ntstu * tmp;
 	LvlKfMat->Qk[14] = LvlKfMat->Rk[0] * LVL_KF_Rk_to_Qk;
 	LvlKfMat->Qk[21] = LvlKfMat->Rk[3] * LVL_KF_Rk_to_Qk;
 	LvlKfMat->Qk[28] = 0.0;
 	LvlKfMat->Qk[35] = 0.0;
-	/*ÏµÍ³ÔëÉù×ª»»¾ØÕó*/
+	/*ç³»ç»Ÿå™ªå£°è½¬æ¢çŸ©é˜µ*/
 	LvlKfMat->Gk[0] = 1.0;
 	LvlKfMat->Gk[7] = 1.0;
 	LvlKfMat->Gk[14] = 1.0;
 	LvlKfMat->Gk[21] = 1.0;
 	LvlKfMat->Gk[28] = 1.0;
 	LvlKfMat->Gk[35] = 1.0;
-	/*Á¿²â¾ØÕó*/
+	/*é‡æµ‹çŸ©é˜µ*/
 	LvlKfMat->Hk[2] = 1.0;
 	LvlKfMat->Hk[9] = 1.0;
-	/*Ğ­·½²î¾ØÕó¶Ô½ÇÏß*/
+	/*åæ–¹å·®çŸ©é˜µå¯¹è§’çº¿*/
 	LvlKfMat->Pxx[0] = LVL_Pxx_PHI_EN;
 	LvlKfMat->Pxx[7] = LVL_Pxx_PHI_EN;
 	LvlKfMat->Pxx[14] = LVL_Pxx_VEL_EN;
 	LvlKfMat->Pxx[21] = LVL_Pxx_VEL_EN;
 	LvlKfMat->Pxx[28] = LVL_Pxx_EB;
 	LvlKfMat->Pxx[35] = LVL_Pxx_EB;
-	/*·½²î¾ØÕó¶Ô½ÇÏßÔªËØÏÂÏŞÉèÖÃ*/
-	LvlKfMat->Pxx_min[0] = LVL_Pxx_MIN_PHI_EN;     /*¶«ÏòÎó²î½Ç·½²î*/
-	LvlKfMat->Pxx_min[1] = LVL_Pxx_MIN_PHI_EN;	   /*±±ÏòÎó²î½Ç·½²î*/
-	LvlKfMat->Pxx_min[2] = LVL_Pxx_MIN_VEL_EN;     /*ÌìÏòÎó²î½Ç·½²î*/
-	LvlKfMat->Pxx_min[3] = LVL_Pxx_MIN_VEL_EN;	   /*¶«ÏòËÙ¶ÈÎó²î·½²î*/
-	LvlKfMat->Pxx_min[4] = LVL_Pxx_MIN_EB_EN;	   /*ÍÓÂİµÈĞ§¶«ÏòÁãÆ«·½²î*/
-	LvlKfMat->Pxx_min[5] = LVL_Pxx_MIN_EB_EN;	   /*ÍÓÂİµÈĞ§±±ÏòÁãÆ«·½²î*/
-	/*·½²î¾ØÕó¶Ô½ÇÏßÔªËØÉÏÏŞÉèÖÃ*/
+	/*æ–¹å·®çŸ©é˜µå¯¹è§’çº¿å…ƒç´ ä¸‹é™è®¾ç½®*/
+	LvlKfMat->Pxx_min[0] = LVL_Pxx_MIN_PHI_EN;     /*ä¸œå‘è¯¯å·®è§’æ–¹å·®*/
+	LvlKfMat->Pxx_min[1] = LVL_Pxx_MIN_PHI_EN;	   /*åŒ—å‘è¯¯å·®è§’æ–¹å·®*/
+	LvlKfMat->Pxx_min[2] = LVL_Pxx_MIN_VEL_EN;     /*å¤©å‘è¯¯å·®è§’æ–¹å·®*/
+	LvlKfMat->Pxx_min[3] = LVL_Pxx_MIN_VEL_EN;	   /*ä¸œå‘é€Ÿåº¦è¯¯å·®æ–¹å·®*/
+	LvlKfMat->Pxx_min[4] = LVL_Pxx_MIN_EB_EN;	   /*é™€èºç­‰æ•ˆä¸œå‘é›¶åæ–¹å·®*/
+	LvlKfMat->Pxx_min[5] = LVL_Pxx_MIN_EB_EN;	   /*é™€èºç­‰æ•ˆåŒ—å‘é›¶åæ–¹å·®*/
+	/*æ–¹å·®çŸ©é˜µå¯¹è§’çº¿å…ƒç´ ä¸Šé™è®¾ç½®*/
 	LvlKfMat->Pxx_max[0] = 1000.0 * LVL_Pxx_PHI_EN;
 	LvlKfMat->Pxx_max[1] = 1000.0 * LVL_Pxx_PHI_EN;
 	LvlKfMat->Pxx_max[2] = 1000.0 * LVL_Pxx_VEL_EN;
@@ -2458,7 +2463,7 @@ void trans_align_kf_Init(KALMANFILTER_TRANSFER_ALIG* TA_kfMat)
 	TA_kfMat->Gk[80] = 1.0; TA_kfMat->Gk[96] = 1.0; TA_kfMat->Gk[112] = 1.0; TA_kfMat->Gk[128] = 1.0; TA_kfMat->Gk[144] = 1.0;
 	TA_kfMat->Gk[160] = 1.0; TA_kfMat->Gk[176] = 1.0; TA_kfMat->Gk[192] = 1.0; TA_kfMat->Gk[208] = 1.0; TA_kfMat->Gk[224] = 1.0;
 	
-	/*Á¿²âÔëÉù¾ØÕó*/
+	/*é‡æµ‹å™ªå£°çŸ©é˜µ*/
 	TA_kfMat->Rk[0] = TA_kfMat->Pxx_Diag_Ini[3];
 	TA_kfMat->Rk[5] = TA_kfMat->Pxx_Diag_Ini[4];
 	TA_kfMat->Rk[10] = TA_kfMat->Pxx_Diag_Ini[5];
@@ -2469,7 +2474,7 @@ void trans_align_kf_Init(KALMANFILTER_TRANSFER_ALIG* TA_kfMat)
 	TA_kfMat->Rk[10] = 0.01;
 	TA_kfMat->Rk[15] = 8.46159499407524e-08;
 
-	/*ÏµÍ³ÔëÉù¾ØÕó*/
+	/*ç³»ç»Ÿå™ªå£°çŸ©é˜µ*/
 	TA_kfMat->Qk[0]  = 4.23079749703762e-12;
 	TA_kfMat->Qk[16] = 4.23079749703762e-12;
 	TA_kfMat->Qk[32] = 4.23079749703762e-12;
@@ -2477,7 +2482,7 @@ void trans_align_kf_Init(KALMANFILTER_TRANSFER_ALIG* TA_kfMat)
 	TA_kfMat->Qk[64] = 4.78273958776818e-09;
 	TA_kfMat->Qk[80] = 4.78273958776818e-09;
 
-	/*·½²î¾ØÕó*/
+	/*æ–¹å·®çŸ©é˜µ*/
 	TA_kfMat->Pxx[0]   = TA_kfMat->Pxx_Diag_Ini[0];
 	TA_kfMat->Pxx[16]  = TA_kfMat->Pxx_Diag_Ini[1];
 	TA_kfMat->Pxx[32]  = TA_kfMat->Pxx_Diag_Ini[2];
@@ -2494,7 +2499,7 @@ void trans_align_kf_Init(KALMANFILTER_TRANSFER_ALIG* TA_kfMat)
 	TA_kfMat->Pxx[208] = TA_kfMat->Pxx_Diag_Ini[13];
 	TA_kfMat->Pxx[224] = TA_kfMat->Pxx_Diag_Ini[14];
 
-	/*·½²îÏÂÏŞ*/
+	/*æ–¹å·®ä¸‹é™*/
 	TA_kfMat->Pxx_min[0]  = 1.0e-40;
 	TA_kfMat->Pxx_min[1]  = 1.0e-40;
 	TA_kfMat->Pxx_min[2]  = 1.0e-40;
@@ -2511,17 +2516,17 @@ void trans_align_kf_Init(KALMANFILTER_TRANSFER_ALIG* TA_kfMat)
 	TA_kfMat->Pxx_min[13] = 1.0e-40;
 	TA_kfMat->Pxx_min[14] = 1.0e-40;
 
-	/*·½²îÉÏÏŞ*/
+	/*æ–¹å·®ä¸Šé™*/
 	Matrix_MulConst(NAVI_KF_DX, 1, TA_kfMat->Pxx_Diag_Ini, NAVI_SCALE_PxxLIM, TA_kfMat->Pxx_max);
 }
 
 void trans_align_kf_matrix(KALMANFILTER_TRANSFER_ALIG* TA_kfMat_matrix, SINS_DATA* SINSdata_TA_matrix, MASTER_DATA* Master_Data)
 {
 	
-	double ft[TA_DX][TA_DX] = { 0.0 }, h[TA_DZ][TA_DX] = {0.0};
+	double ft[TA_DX][TA_DX] = { 0.0 };
 	unsigned char i = 0, j = 0;
 	
-	/*×´Ì¬¾ØÕó*/
+	/*çŠ¶æ€çŸ©é˜µ*/
 	memset(ft, 0, sizeof(ft));
 	ft[0][0] = 0.0;                              ft[0][1] = TA_kfMat_matrix->wnin_master[2];  ft[0][2] = -TA_kfMat_matrix->wnin_master[1];
 	ft[1][0] = -TA_kfMat_matrix->wnin_master[2]; ft[1][1] = 0.0;                              ft[1][2] = TA_kfMat_matrix->wnin_master[0];
@@ -2563,7 +2568,7 @@ void trans_align_Hk(KALMANFILTER_TRANSFER_ALIG* TA_kfMat_Hk, SINS_DATA* SINSdata
 	double wnie[3] = { 0.0, 0.0, 0.0 }, wnen[3] = { 0.0, 0.0, 0.0 }, wnin[3] = { 0.0, 0.0, 0.0 };
 	double qnbs_conj[4] = { 1.0,0.0,0.0,0.0 }, q_tmp[4] = { 1.0,0.0,0.0,0.0 }, rv[3] = { 0.0,0.0,0.0 };
 	
-	/*Ö÷¹ßµ¼Ïà¹ØĞÅÏ¢¸üĞÂ*/
+	/*ä¸»æƒ¯å¯¼ç›¸å…³ä¿¡æ¯æ›´æ–°*/
 	sl = sin(Master_Data_Hk->lat); cl = cos(Master_Data_Hk->lat); tl = sl / Safe_Den(cl);
 	sl2 = sl * sl;
 	RN = NAVI_GLVRE / Safe_Den(Safe_sqrt(1.0 - NAVI_GLVE2 * sl2));
@@ -2577,7 +2582,7 @@ void trans_align_Hk(KALMANFILTER_TRANSFER_ALIG* TA_kfMat_Hk, SINS_DATA* SINSdata
 	memcpy(TA_kfMat_Hk->Att_master, Master_Data_Hk->att_enu2rfu_312, 3 * sizeof(double));
 	Diffusion_Att(TA_kfMat_Hk->Att_master, TA_kfMat_Hk->Cnb_master, TA_kfMat_Hk->Cbn_master, TA_kfMat_Hk->Qnb_master);
 	
-	/*Á¿²â¼ÆËã*/
+	/*é‡æµ‹è®¡ç®—*/
 	TA_kfMat_Hk->Hk[3]  = 1.0;
 	TA_kfMat_Hk->Hk[19] = 1.0;
 	TA_kfMat_Hk->Hk[35] = 1.0;
@@ -2586,8 +2591,8 @@ void trans_align_Hk(KALMANFILTER_TRANSFER_ALIG* TA_kfMat_Hk, SINS_DATA* SINSdata
 	TA_kfMat_Hk->Hk[58] = -SINSdata_TA_Hk->Cnb[7];
 	TA_kfMat_Hk->Hk[59] = -SINSdata_TA_Hk->Cnb[8];
 
-	/*Á¿²âÖµ¼ÆËã*/
-	qnbs_conj[0] =  SINSdata_TA_Hk->Qnb[0];//¹²éîËÄÔªÊı
+	/*é‡æµ‹å€¼è®¡ç®—*/
+	qnbs_conj[0] =  SINSdata_TA_Hk->Qnb[0];//å…±è½­å››å…ƒæ•°
 	qnbs_conj[1] = -SINSdata_TA_Hk->Qnb[1];
 	qnbs_conj[2] = -SINSdata_TA_Hk->Qnb[2];
 	qnbs_conj[3] = -SINSdata_TA_Hk->Qnb[3];
@@ -2602,7 +2607,7 @@ void trans_align_Hk(KALMANFILTER_TRANSFER_ALIG* TA_kfMat_Hk, SINS_DATA* SINSdata
 	TA_kfMat_Hk->Zk[3] = rv[2];
 	//TA_kfMat_Hk->Zk[3] = TA_kfMat_Hk->Cnb_master[3] * SINSdata_TA_Hk->Cbn[0]
 	//	+ TA_kfMat_Hk->Cnb_master[4] * SINSdata_TA_Hk->Cbn[3]
-	//	+ TA_kfMat_Hk->Cnb_master[5] * SINSdata_TA_Hk->Cbn[6]; //Cnb_masterµÄµÚ¶şĞĞ * Cbn_slaveµÄµÚÒ»ÁĞ
+	//	+ TA_kfMat_Hk->Cnb_master[5] * SINSdata_TA_Hk->Cbn[6]; //Cnb_masterçš„ç¬¬äºŒè¡Œ * Cbn_slaveçš„ç¬¬ä¸€åˆ—
 }
 
 void trans_align_kf_time_update(KALMANFILTER_TRANSFER_ALIG* TA_kfMat_matrix, INTERNAL* s_IntStrct_matrix)
@@ -2692,7 +2697,7 @@ void navi_kf_Init(KALMANFILTER_NAVI* NaviKfMat)
 	NaviKfMat->Pxx[224] = NaviKfMat->Pxx_Diag_Ini[14];
 	memcpy(NaviKfMat->Pxx_latest, NaviKfMat->Pxx, sizeof(NaviKfMat->Pxx_latest));
 
-	/*·½²îÏÂÏŞ*/
+	/*æ–¹å·®ä¸‹é™*/
 	memset(NaviKfMat->Pxx_min, 0, sizeof(NaviKfMat->Pxx_min));
 	NaviKfMat->Pxx_min[0] = NAVI_MIN_Pxx_Att;
 	NaviKfMat->Pxx_min[1] = NAVI_MIN_Pxx_Att;
@@ -2709,7 +2714,7 @@ void navi_kf_Init(KALMANFILTER_NAVI* NaviKfMat)
 	NaviKfMat->Pxx_min[12] = NAVI_MIN_Pxx_DB;
 	NaviKfMat->Pxx_min[13] = NAVI_MIN_Pxx_DB;
 	NaviKfMat->Pxx_min[14] = NAVI_MIN_Pxx_DB;
-	/*·½²îÉÏÏŞ*/
+	/*æ–¹å·®ä¸Šé™*/
 	Matrix_MulConst(NAVI_KF_DX, 1, NaviKfMat->Pxx_Diag_Ini, NAVI_SCALE_PxxLIM, NaviKfMat->Pxx_max);
 
 #ifdef ONLY_POS
@@ -2747,18 +2752,18 @@ void navi_kf_Pxx_Init_dynamic(KALMANFILTER_NAVI* NaviKfMat)
 	tmp_db[1] = NaviKfMat->Pxx[208];
 	tmp_db[2] = NaviKfMat->Pxx[224];
 	memset(NaviKfMat->Pxx, 0, sizeof(NaviKfMat->Pxx));
-	/*×ËÌ¬·½²î±£³Ö*/
+	/*å§¿æ€æ–¹å·®ä¿æŒ*/
 	NaviKfMat->Pxx[0] = tmp_phi[0];
 	NaviKfMat->Pxx[16] = tmp_phi[1];
 	NaviKfMat->Pxx[32] = tmp_phi[2];
-	/*ËÙ¶ÈÎ»ÖÃ·½²îÖØÖÃ*/
+	/*é€Ÿåº¦ä½ç½®æ–¹å·®é‡ç½®*/
 	NaviKfMat->Pxx[48] = NaviKfMat->Pxx_Diag_Ini[3];
 	NaviKfMat->Pxx[64] = NaviKfMat->Pxx_Diag_Ini[4];
 	NaviKfMat->Pxx[80] = NaviKfMat->Pxx_Diag_Ini[5];
 	NaviKfMat->Pxx[96] = NaviKfMat->Pxx_Diag_Ini[6];
 	NaviKfMat->Pxx[112] = NaviKfMat->Pxx_Diag_Ini[7];
 	NaviKfMat->Pxx[128] = NaviKfMat->Pxx_Diag_Ini[8];
-	/*ÍÓÂİ¼°¼Ó±íÁãÆ«·½²î±£³Ö*/
+	/*é™€èºåŠåŠ è¡¨é›¶åæ–¹å·®ä¿æŒ*/
 	NaviKfMat->Pxx[144] = tmp_eb[0];
 	NaviKfMat->Pxx[160] = tmp_eb[1];
 	NaviKfMat->Pxx[176] = tmp_eb[2];
@@ -2867,13 +2872,13 @@ void NaviKf_Matrix(KALMANFILTER_NAVI* Kf, SINS_DATA* Sins, EARTH* Eth)
 
 void Kf_timeupdate(double* Ft, double* X, double* Pxx, double* Gk, double* Qk, unsigned char Dx, unsigned char Dz)
 {
-	// 1. ×´Ì¬Ô¤²â X = Ft * X
+	// 1. çŠ¶æ€é¢„æµ‹ X = Ft * X
 	memset(KFt_X_tmp, 0, sizeof(KFt_X_tmp));
 	Matrix_Mul(Dx, Dx, 1, Ft, X, KFt_X_tmp);
 	memcpy(X, KFt_X_tmp, Dx * sizeof(double));
 	memset(KFt_X_tmp, 0, sizeof(KFt_X_tmp));
 
-	// 2. Ğ­·½²îÔ¤²â Pxx = Ft*Pxx*Ft' + Gk*Qk*Gk'
+	// 2. åæ–¹å·®é¢„æµ‹ Pxx = Ft*Pxx*Ft' + Gk*Qk*Gk'
 	memset(KFt_M_temp1, 0, sizeof(KFt_M_temp1));
 	memset(KFt_M_temp2, 0, sizeof(KFt_M_temp2));
 	Matrix_ABAT(Dx, Dx, Ft, Pxx, KFt_M_temp1);
@@ -2892,13 +2897,13 @@ bool_t Kf_measupdate(double* X, double* Pxx, double* Rk, double* H, double* Kk, 
 	memset(KFm_M_temp3, 0, sizeof(KFm_M_temp3));
 	memset(KFm_M_temp4, 0, sizeof(KFm_M_temp4));
 
-	// 1. ¼ÆËã S = H*Pxx*H' + Rk
+	// 1. è®¡ç®— S = H*Pxx*H' + Rk
 	Matrix_ABAT(Dz, Dx, H, Pxx, KFm_M_temp1);
 	Matrix_Add(Dz, Dz, KFm_M_temp1, Rk, KFm_M_temp2);
 	memset(KFm_M_temp1, 0, sizeof(KFm_M_temp1));
 	memcpy(KFm_M_temp4, KFm_M_temp2, Dz * Dz * sizeof(double));
 
-	// 2. SÇóÄæ£¬Èİ´í£º²»¿ÉÄæÖ±½Ó·µ»Ø
+	// 2. Sæ±‚é€†ï¼Œå®¹é”™ï¼šä¸å¯é€†ç›´æ¥è¿”å›
 	IsInv = Matrix_Inv(KFm_M_temp2, Dz);
 	if (0 == IsInv)
 	{
@@ -2906,7 +2911,7 @@ bool_t Kf_measupdate(double* X, double* Pxx, double* Rk, double* H, double* Kk, 
 	}
 	else
 	{
-		// 3. ¼ÆËã¿¨¶ûÂüÔöÒæ Kk = Pxx*H'*inv(S)
+		// 3. è®¡ç®—å¡å°”æ›¼å¢ç›Š Kk = Pxx*H'*inv(S)
 		Matrix_Trans(Dz, Dx, H, KFm_M_temp1);
 		Matrix_Mul(Dx, Dx, Dz, Pxx, KFm_M_temp1, KFm_M_temp3);
 		Matrix_Mul(Dx, Dz, Dz, KFm_M_temp3, KFm_M_temp2, Kk);
@@ -2914,7 +2919,7 @@ bool_t Kf_measupdate(double* X, double* Pxx, double* Rk, double* H, double* Kk, 
 		memset(KFm_M_temp2, 0, sizeof(KFm_M_temp2));
 		memset(KFm_M_temp3, 0, sizeof(KFm_M_temp3));
 
-		// 4. ×´Ì¬¸üĞÂ X = X + Kk*(Zk - H*X)
+		// 4. çŠ¶æ€æ›´æ–° X = X + Kk*(Zk - H*X)
 		Matrix_Mul(Dz, Dx, 1, H, X, KFm_M_temp2);
 		Matrix_Sub(Dz, 1, Zk, KFm_M_temp2, KFm_M_temp1);
 		memset(KFm_M_temp2, 0, sizeof(KFm_M_temp2));
@@ -2925,7 +2930,7 @@ bool_t Kf_measupdate(double* X, double* Pxx, double* Rk, double* H, double* Kk, 
 		memset(KFm_M_temp2, 0, sizeof(KFm_M_temp2));
 		memset(KFm_M_temp3, 0, sizeof(KFm_M_temp3));
 
-		// 5. Ğ­·½²î¸üĞÂ Pxx = 0.5 * (Pxx - Kk*S*Kk' + (Pxx - Kk*S*Kk')')
+		// 5. åæ–¹å·®æ›´æ–° Pxx = 0.5 * (Pxx - Kk*S*Kk' + (Pxx - Kk*S*Kk')')
 		Matrix_ABAT(Dx, Dz, Kk, KFm_M_temp4, KFm_M_temp1);
 		memset(KFm_M_temp4, 0, sizeof(KFm_M_temp4));
 		Matrix_Sub(Dx, Dx, Pxx, KFm_M_temp1, KFm_M_temp4);
@@ -2948,7 +2953,7 @@ void navigation_output(INTERNAL* s_IntStrct_Out, NAVI_INPUT* s_Nain_In, NAVI_OUT
 	s_Naout_Out->Counter_sins = s_IntStrct_Out->SINSdata.Num_SINS;
 	s_Naout_Out->Counter_kal = s_IntStrct_Out->NaviKfMat.Kalman_total_Cnt;
 
-	/*ÀíÂÛÉäÏòË¢ĞÂºó£¬ÖØĞÂ¼ÆËã·¢ÉäÏµÏà¹Ø²ÎÊı*/
+	/*ç†è®ºå°„å‘åˆ·æ–°åï¼Œé‡æ–°è®¡ç®—å‘å°„ç³»ç›¸å…³å‚æ•°*/
 	if (s_Nain_In->G_sys_permission)
 	{
 		s_Nain_In->G_sys_permission = 0;
@@ -2999,7 +3004,7 @@ void navigation_output(INTERNAL* s_IntStrct_Out, NAVI_INPUT* s_Nain_In, NAVI_OUT
 	}
 	s_Naout_Out->NavitoFlyCtrl.time_A_sys = s_IntStrct_Out->SINSdata.Num_SINS * s_IntStrct_Out->SINSdata.nts;
 
-	/*ĞĞ³Ì¼ÆËã*/
+	/*è¡Œç¨‹è®¡ç®—*/
 	tmp[0] = s_Naout_Out->Avp_g.Pos[0];
 	tmp[1] = s_Naout_Out->Avp_g.Pos[1] - s_Nain_In->Origin_Gsys_BLHA[2];
 	tmp[2] = s_Naout_Out->Avp_g.Pos[2];
@@ -3108,13 +3113,13 @@ void Diffusion_Att(double Att[3], double Cnb[9], double Cbn[9], double Qnb[4])
 }
 void Trans_Cbn2Att(double Cbn[9], double Att[3], unsigned int sequence)
 {
-	// ¶¨Òå³£Á¿
+	// å®šä¹‰å¸¸é‡
 	const double HALF_PI = 0.5 * NAVI_PI;
 
-	// ¸ù¾İĞı×ªË³Ğò¼ÆËã×ËÌ¬½Ç
+	// æ ¹æ®æ—‹è½¬é¡ºåºè®¡ç®—å§¿æ€è§’
 	switch (sequence)
 	{
-	case 312: // ENU to RFU, 3-1-2 Ë³Ğò
+	case 312: // ENU to RFU, 3-1-2 é¡ºåº
 		if (fabs(Cbn[5]) < NAVI_MAX_Cbn)
 		{
 			Att[0] = Safe_asin(Cbn[5]);                    // theta
@@ -3129,7 +3134,7 @@ void Trans_Cbn2Att(double Cbn[9], double Att[3], unsigned int sequence)
 		}
 		break;
 
-	case 231: // NUE to FUR, 2-3-1 Ë³Ğò
+	case 231: // NUE to FUR, 2-3-1 é¡ºåº
 		if (fabs(Cbn[1]) < NAVI_MAX_Cbn)
 		{
 			Att[0] = Safe_asin(Cbn[1]);                   // theta
@@ -3144,7 +3149,7 @@ void Trans_Cbn2Att(double Cbn[9], double Att[3], unsigned int sequence)
 		}
 		break;
 
-	case 321: // A-sys or G-sys to FUR, 3-2-1 Ë³Ğò
+	case 321: // A-sys or G-sys to FUR, 3-2-1 é¡ºåº
 		if (fabs(Cbn[2]) < NAVI_MAX_Cbn)
 		{
 			Att[0] = Safe_atan2(Cbn[1], Cbn[0]);         // theta
@@ -3160,7 +3165,7 @@ void Trans_Cbn2Att(double Cbn[9], double Att[3], unsigned int sequence)
 		break;
 
 	default:
-		// Î´ÖªµÄĞı×ªË³Ğò
+		// æœªçŸ¥çš„æ—‹è½¬é¡ºåº
 		break;
 	}
 }
@@ -3207,11 +3212,11 @@ void cnscl(double* Omg, double* Acc, double* phim, double* dvbm)
 {
 	double wmm[3] = { 0.0 }, vmm[3] = { 0.0 }, rotm[3] = { 0.0 };
 
-	wmm[0] = Omg[0];//½ÇÔöÁ¿
+	wmm[0] = Omg[0];//è§’å¢é‡
 	wmm[1] = Omg[1];
 	wmm[2] = Omg[2];
 
-	vmm[0] = Acc[0];//ËÙ¶ÈÔöÁ¿
+	vmm[0] = Acc[0];//é€Ÿåº¦å¢é‡
 	vmm[1] = Acc[1];
 	vmm[2] = Acc[2];
 
@@ -3219,7 +3224,7 @@ void cnscl(double* Omg, double* Acc, double* phim, double* dvbm)
 	phim[1] = wmm[1];
 	phim[2] = wmm[2];
 
-	cros(wmm, vmm, rotm);//½ÇÔöÁ¿Ê¸Á¿ËÙ¶ÈÔöÁ¿
+	cros(wmm, vmm, rotm);//è§’å¢é‡çŸ¢é‡é€Ÿåº¦å¢é‡
 	dvbm[0] = vmm[0] + 0.5 * rotm[0];
 	dvbm[1] = vmm[1] + 0.5 * rotm[1];
 	dvbm[2] = vmm[2] + 0.5 * rotm[2];
@@ -3346,9 +3351,9 @@ void i0fvp(double t, double lat, double  pi0[3])
 	pi0[2] = fcl * wie2_inv * tl * wt * wt / 2;
 }
 
-/*º¯Êı¹¦ÄÜ£º¸ù¾İµÈĞ§Ğı×ªÊ¸Á¿¼ÆËã×ª»»¾ØÕó
-* ÊäÈë²ÎÊı£ºrv[3]¡ª¡ªµÈĞ§Ğı×ªÊ¸Á¿
-* Êä³ö²ÎÊı£ºm[9]¡ª¡ªÓëµÈĞ§Ğı×ªÊ¸Á¿Ïà¶ÔÓ¦µÄ×ª»»¾ØÕó
+/*å‡½æ•°åŠŸèƒ½ï¼šæ ¹æ®ç­‰æ•ˆæ—‹è½¬çŸ¢é‡è®¡ç®—è½¬æ¢çŸ©é˜µ
+* è¾“å…¥å‚æ•°ï¼šrv[3]â€”â€”ç­‰æ•ˆæ—‹è½¬çŸ¢é‡
+* è¾“å‡ºå‚æ•°ï¼šm[9]â€”â€”ä¸ç­‰æ•ˆæ—‹è½¬çŸ¢é‡ç›¸å¯¹åº”çš„è½¬æ¢çŸ©é˜µ
 */
 void rv2m(double rv[3], double m[9])
 {
@@ -3384,9 +3389,9 @@ void rv2m(double rv[3], double m[9])
 	m[2] = -arvy + bxz; m[5] = arvx + byz;  m[8] = 1.0 - bxx - byy;
 }
 
-/*º¯Êı¹¦ÄÜ£º¸ù¾İµÈĞ§Ğı×ªÊ¸Á¿×ª»»Ê¸Á¿µÄ×ø±êÏµ
-* ÊäÈë²ÎÊı£ºrv[3]¡ª¡ªµÈĞ§Ğı×ªÊ¸Á¿£¬vi[3]¡ª¡ªĞèÒª×ª»»×ø±êµÄÊ¸Á¿
-* Êä³ö²ÎÊı£ºvo[3]¡ª¡ª×ª»»×ø±êÏµºóµÄÊ¸Á¿
+/*å‡½æ•°åŠŸèƒ½ï¼šæ ¹æ®ç­‰æ•ˆæ—‹è½¬çŸ¢é‡è½¬æ¢çŸ¢é‡çš„åæ ‡ç³»
+* è¾“å…¥å‚æ•°ï¼šrv[3]â€”â€”ç­‰æ•ˆæ—‹è½¬çŸ¢é‡ï¼Œvi[3]â€”â€”éœ€è¦è½¬æ¢åæ ‡çš„çŸ¢é‡
+* è¾“å‡ºå‚æ•°ï¼švo[3]â€”â€”è½¬æ¢åæ ‡ç³»åçš„çŸ¢é‡
 */
 void rotv(double rv[3], double vi[3], double vo[3])
 {
@@ -3460,15 +3465,15 @@ void qmulv(double Qnb[4], double Vector_b[3], double Vector_n[3])
 void qdelphi(double q[4], double tmp[3])
 {
 	double q1[4], q2[4];
-	rv2q(tmp, q1);//ÓÉ½ÇÔöÁ¿¼ÆËã±ä»¯ËÄÔªÊı
-	qmul(q2, q1, q);//±ä»¯ËÄÔªÊıq1 ×ó³Ë ÉÏÊ±¿ÌËÄÔªÊıq
+	rv2q(tmp, q1);//ç”±è§’å¢é‡è®¡ç®—å˜åŒ–å››å…ƒæ•°
+	qmul(q2, q1, q);//å˜åŒ–å››å…ƒæ•°q1 å·¦ä¹˜ ä¸Šæ—¶åˆ»å››å…ƒæ•°q
 	q[0] = q2[0];
 	q[1] = q2[1];
 	q[2] = q2[2];
 	q[3] = q2[3];
 }
 
-/*½«ËÄÔªÊı×ª»»ÎªµÈĞ§Ğı×ªÊ¸Á¿*/
+/*å°†å››å…ƒæ•°è½¬æ¢ä¸ºç­‰æ•ˆæ—‹è½¬çŸ¢é‡*/
 void q2rv(double *rv, double *q) {
 	
 	double n2 = 0.0, k = 0.0;
@@ -3490,7 +3495,7 @@ void q2rv(double *rv, double *q) {
 	rv[2] = k * q[3];
 }
 
-// ¸ßĞÔÄÜ¾ØÕó³Ë·¨£¬ÊÊºÏ¸ßÆµµ÷ÓÃ
+// é«˜æ€§èƒ½çŸ©é˜µä¹˜æ³•ï¼Œé€‚åˆé«˜é¢‘è°ƒç”¨
 void Matrix_Mul(unsigned int Lm, unsigned int Ln, unsigned int Rn, double* L_Matrix, double* R_Matrix, double* Out_Matrix)
 {
 	unsigned int i = 0;
@@ -3500,7 +3505,7 @@ void Matrix_Mul(unsigned int Lm, unsigned int Ln, unsigned int Rn, double* L_Mat
 	const double* rptr;
 	double* optr;
 
-	// ÏÈ½«Êä³ö¾ØÕóÇåÁã£¬±ÜÃâsumÀÛ¼Ó²ĞÁô
+	// å…ˆå°†è¾“å‡ºçŸ©é˜µæ¸…é›¶ï¼Œé¿å…sumç´¯åŠ æ®‹ç•™
 	memset(Out_Matrix, 0, sizeof(double) * Lm * Rn);
 
 	for (i = 0; i < Lm; ++i)
@@ -3665,31 +3670,31 @@ unsigned char Matrix_Inv(double* Matrix, unsigned char n)
 }
 
 /*------------------------------------------------------
- * º¯ÊıÃû³Æ£ºMatrixInverse
- * ¹¦    ÄÜ£º¾ØÕóÇóÄæ(È«Ñ¡Ö÷Ôª¸ßË¹£­Ô¼µ±·¨)
- * ÊäÈë²ÎÊı£ºiDim(·½ÕóÎ¬Êı),pdIoMat(Ö¸ÏòÊäÈë/Êä³ö¾ØÕóµÄÖ¸Õë)
- * Êä³ö²ÎÊı£ºpdIoMat(Ö¸ÏòÊäÈë/Êä³ö¾ØÕóµÄÖ¸Õë)
- * ·µ »Ø Öµ£º1(¾ØÕó¿ÉÄæ),0(¾ØÕó²»¿ÉÄæ)
+ * å‡½æ•°åç§°ï¼šMatrixInverse
+ * åŠŸ    èƒ½ï¼šçŸ©é˜µæ±‚é€†(å…¨é€‰ä¸»å…ƒé«˜æ–¯ï¼çº¦å½“æ³•)
+ * è¾“å…¥å‚æ•°ï¼šiDim(æ–¹é˜µç»´æ•°),pdIoMat(æŒ‡å‘è¾“å…¥/è¾“å‡ºçŸ©é˜µçš„æŒ‡é’ˆ)
+ * è¾“å‡ºå‚æ•°ï¼špdIoMat(æŒ‡å‘è¾“å…¥/è¾“å‡ºçŸ©é˜µçš„æŒ‡é’ˆ)
+ * è¿” å› å€¼ï¼š1(çŸ©é˜µå¯é€†),0(çŸ©é˜µä¸å¯é€†)
  * ------------------------------------------------------*/
 bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 {
-	bool_t ret = 1;//·µ»ØÖµ
-	int iaRowOperation[36] = { 0 };//¼ÇÂ¼ĞĞ²Ù×÷
-	int iaColumnOperation[36] = { 0 };//¼ÇÂ¼ÁĞ²Ù×÷
-	int i = 0;//Ñ­»·¼ÆÊıÓÃ
-	int j = 0;//Ñ­»·¼ÆÊıÓÃ
-	int k = 0;//Ñ­»·¼ÆÊıÓÃ
-	int l = 0;//ÏÂ±ê¼ÆÊıÓÃ
-	int u = 0;//ÏÂ±ê¼ÆÊıÓÃ
-	int v = 0;//ÏÂ±ê¼ÆÊıÓÃ
-	double dJudgeMent = 0.0;//ÅĞ¶ÏÊÇ·ñÎª0ÓÃ
-	double dMidRslt = 0.0;//ÖĞ¼ä±äÁ¿£¬ÓÃÓÚ½»»»Á½ĞĞ(Á½ÁĞ)ÔªËØÒÔ¼°¶¨Î»Ö÷Ôª
+	bool_t ret = 1;//è¿”å›å€¼
+	int iaRowOperation[36] = { 0 };//è®°å½•è¡Œæ“ä½œ
+	int iaColumnOperation[36] = { 0 };//è®°å½•åˆ—æ“ä½œ
+	int i = 0;//å¾ªç¯è®¡æ•°ç”¨
+	int j = 0;//å¾ªç¯è®¡æ•°ç”¨
+	int k = 0;//å¾ªç¯è®¡æ•°ç”¨
+	int l = 0;//ä¸‹æ ‡è®¡æ•°ç”¨
+	int u = 0;//ä¸‹æ ‡è®¡æ•°ç”¨
+	int v = 0;//ä¸‹æ ‡è®¡æ•°ç”¨
+	double dJudgeMent = 0.0;//åˆ¤æ–­æ˜¯å¦ä¸º0ç”¨
+	double dMidRslt = 0.0;//ä¸­é—´å˜é‡ï¼Œç”¨äºäº¤æ¢ä¸¤è¡Œ(ä¸¤åˆ—)å…ƒç´ ä»¥åŠå®šä½ä¸»å…ƒ
 	memset(iaRowOperation, 0, sizeof(iaRowOperation));
 	memset(iaColumnOperation, 0, sizeof(iaColumnOperation));
 	for (k = 0; k <= iDim - 1; k++)
 	{
 		dJudgeMent = 0.0;
-		//Ñ¡Ö÷Ôª
+		//é€‰ä¸»å…ƒ
 		for (i = k; i <= iDim - 1; i++)
 		{
 			for (j = k; j <= iDim - 1; j++)
@@ -3699,23 +3704,23 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 				if (dMidRslt > dJudgeMent)
 				{
 					dJudgeMent = dMidRslt;
-					iaRowOperation[k] = i; //¼ÇÂ¼Ö÷ÔªËùÔÚµÄĞĞ
-					iaColumnOperation[k] = j;//¼ÇÂ¼Ö÷ÔªËùÔÚµÄÁĞ
+					iaRowOperation[k] = i; //è®°å½•ä¸»å…ƒæ‰€åœ¨çš„è¡Œ
+					iaColumnOperation[k] = j;//è®°å½•ä¸»å…ƒæ‰€åœ¨çš„åˆ—
 				}
 				else
 				{
-					;//¿Õ
+					;//ç©º
 				}
 			}
 		}
-		//ÅĞ¶ÏÖ÷ÔªÊÇ·ñÎª0
+		//åˆ¤æ–­ä¸»å…ƒæ˜¯å¦ä¸º0
 		if (fabs(dJudgeMent) <= NAVI_MIN)
 		{
 			ret = 0;
 		}
 		else
 		{
-			if (iaRowOperation[k] != k)//½»»»ĞĞ
+			if (iaRowOperation[k] != k)//äº¤æ¢è¡Œ
 			{
 				for (j = 0; j <= iDim - 1; j++)
 				{
@@ -3728,9 +3733,9 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 			}
 			else
 			{
-				;//¿Õ
+				;//ç©º
 			}
-			if (iaColumnOperation[k] != k)//½»»»ÁĞ
+			if (iaColumnOperation[k] != k)//äº¤æ¢åˆ—
 			{
 				for (i = 0; i <= iDim - 1; i++)
 				{
@@ -3743,11 +3748,11 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 			}
 			else
 			{
-				;//¿Õ
+				;//ç©º
 			}
 			l = k * iDim + k;
 			pdIoMat[l] = 1.0 / Safe_Den(pdIoMat[l]);
-			for (j = 0; j <= iDim - 1; j++)//±ä»»Ö÷ÔªËùÔÚĞĞ³ıÖ÷ÔªÍâÆäËûÔªËØ
+			for (j = 0; j <= iDim - 1; j++)//å˜æ¢ä¸»å…ƒæ‰€åœ¨è¡Œé™¤ä¸»å…ƒå¤–å…¶ä»–å…ƒç´ 
 			{
 				if (j != k)
 				{
@@ -3756,10 +3761,10 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 				}
 				else
 				{
-					;//¿Õ
+					;//ç©º
 				}
 			}
-			for (i = 0; i <= iDim - 1; i++)//±ä»»³ıÈ¥Ö÷ÔªËùÔÚĞĞ¡¢ÁĞ¸÷ÔªËØÍâµÄÆäËûÔªËØ
+			for (i = 0; i <= iDim - 1; i++)//å˜æ¢é™¤å»ä¸»å…ƒæ‰€åœ¨è¡Œã€åˆ—å„å…ƒç´ å¤–çš„å…¶ä»–å…ƒç´ 
 			{
 				if (i != k)
 				{
@@ -3772,16 +3777,16 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 						}
 						else
 						{
-							;//¿Õ
+							;//ç©º
 						}
 					}
 				}
 				else
 				{
-					;//¿Õ
+					;//ç©º
 				}
 			}
-			for (i = 0; i <= iDim - 1; i++)//±ä»»Ö÷ÔªËùÔÚÁĞ³ıÖ÷ÔªÍâÆäËûÔªËØ
+			for (i = 0; i <= iDim - 1; i++)//å˜æ¢ä¸»å…ƒæ‰€åœ¨åˆ—é™¤ä¸»å…ƒå¤–å…¶ä»–å…ƒç´ 
 			{
 				if (i != k)
 				{
@@ -3790,7 +3795,7 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 				}
 				else
 				{
-					;//¿Õ
+					;//ç©º
 				}
 			}
 			ret = 1;
@@ -3811,7 +3816,7 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 		}
 		else
 		{
-			;//¿Õ
+			;//ç©º
 		}
 		if (iaRowOperation[k] != k)
 		{
@@ -3826,7 +3831,7 @@ bool_t Matrix_Inverse(double* const pdIoMat, const int iDim)
 		}
 		else
 		{
-			;//¿Õ
+			;//ç©º
 		}
 	}
 	return ret;
@@ -3918,13 +3923,13 @@ bool_t JudgeEff_FULL(double* GPS, double* SINS)
 
 	Matrix_Sub(1, 6, GPS, SINS, tmp);
 
-	// ËÙ¶È·ÖÁ¿ÅĞ¶Ï
+	// é€Ÿåº¦åˆ†é‡åˆ¤æ–­
 	for (i = 0; i < 3; ++i) {
 		if (fabs(tmp[i]) >= vel_err_max) {
 			return 0;
 		}
 	}
-	// Î»ÖÃ·ÖÁ¿ÅĞ¶Ï£¨¾­Î³¶ÈĞè³ËÒÔNAVI_GLVRE£©
+	// ä½ç½®åˆ†é‡åˆ¤æ–­ï¼ˆç»çº¬åº¦éœ€ä¹˜ä»¥NAVI_GLVREï¼‰
 	if (fabs(tmp[3]) * NAVI_GLVRE >= pos_err_max) return 0;
 	if (fabs(tmp[4]) * NAVI_GLVRE >= pos_err_max) return 0;
 	if (fabs(tmp[5]) >= pos_err_max) return 0;
@@ -3934,26 +3939,26 @@ bool_t JudgeEff_FULL(double* GPS, double* SINS)
 
 bool_t JudgeEff_DELTA(double* GPS_Delta, double* SINS_Delta)
 {
-	// ÏêÏ¸²½Öè£º
-	// 1. ¼ÆËãGPS_DeltaëSINS_DeltaµÄ²îÖµ£¬´æÈëtmpÊı×é
-	// 2. ¼ì²éËÙ¶ÈÎó²î£¨Ç°ÈıÏî£©ÊÇ·ñĞ¡ÓÚãĞÖµvel_err_max
-	// 3. ¼ì²éÎ»ÖÃÎó²î£¨ºóÈıÏî£¬Î³¶È/¾­¶ÈĞè³ËNAVI_GLVRE£©ÊÇ·ñĞ¡ÓÚãĞÖµpos_err_max
-	// 4. Âú×ãËùÓĞÌõ¼ş·µ»Ø1£¬·ñÔò·µ»Ø0
+	// è¯¦ç»†æ­¥éª¤ï¼š
+	// 1. è®¡ç®—GPS_Deltaéš¨INS_Deltaçš„å·®å€¼ï¼Œå­˜å…¥tmpæ•°ç»„
+	// 2. æ£€æŸ¥é€Ÿåº¦è¯¯å·®ï¼ˆå‰ä¸‰é¡¹ï¼‰æ˜¯å¦å°äºé˜ˆå€¼vel_err_max
+	// 3. æ£€æŸ¥ä½ç½®è¯¯å·®ï¼ˆåä¸‰é¡¹ï¼Œçº¬åº¦/ç»åº¦éœ€ä¹˜NAVI_GLVREï¼‰æ˜¯å¦å°äºé˜ˆå€¼pos_err_max
+	// 4. æ»¡è¶³æ‰€æœ‰æ¡ä»¶è¿”å›1ï¼Œå¦åˆ™è¿”å›0
 	unsigned char i = 0;
 	double tmp[6] = { 0.0 };
 	double vel_err_max = NAVI_EFF_DELTA_VEL;
 	double pos_err_max = NAVI_EFF_DELTA_POS;
 
-	// ¼ÆËã²îÖµ
+	// è®¡ç®—å·®å€¼
 	Matrix_Sub(1, 6, GPS_Delta, SINS_Delta, tmp);
 
-	// ËÙ¶ÈÎó²îÅĞ¶Ï
+	// é€Ÿåº¦è¯¯å·®åˆ¤æ–­
 	for (i = 0; i < 3; ++i) {
 		if (fabs(tmp[i]) >= vel_err_max) {
 			return 0;
 		}
 	}
-	// Î»ÖÃÎó²îÅĞ¶Ï£¨Î³¶È/¾­¶ÈĞè³ËÒÔNAVI_GLVRE£©
+	// ä½ç½®è¯¯å·®åˆ¤æ–­ï¼ˆçº¬åº¦/ç»åº¦éœ€ä¹˜ä»¥NAVI_GLVREï¼‰
 	for (i = 3; i < 5; ++i) {
 		if (fabs(tmp[i]) * NAVI_GLVRE >= pos_err_max) {
 			return 0;
@@ -3968,34 +3973,34 @@ bool_t JudgeEff_DELTA(double* GPS_Delta, double* SINS_Delta)
 bool_t JudgeLIM_Xk_VP(double* Xk)
 {
 	bool_t tmp_vel = 0, tmp_pos = 0;
-	//0:³¬ÏŞ  1£º²»³¬ÏŞ
+	//0:è¶…é™  1ï¼šä¸è¶…é™
 	tmp_vel = JudgeLIM_Xk_Vel(Xk + 3);
 	tmp_pos = JudgeLIM_Xk_Pos(Xk + 6);
-	//·µ»ØÖµ0£º³¬ÏŞ  1£º²»³¬ÏŞ
+	//è¿”å›å€¼0ï¼šè¶…é™  1ï¼šä¸è¶…é™
 	return ((1 == tmp_vel) && (1 == tmp_pos));
 }
 
 bool_t JudgeLIM_Xk_AVP(double* Xk)
 {
 	bool_t tmp_phi = 0, tmp_vel = 0, tmp_pos = 0;
-	//0:³¬ÏŞ  1£º²»³¬ÏŞ
+	//0:è¶…é™  1ï¼šä¸è¶…é™
 	tmp_phi = JudgeLIM_Xk_Phi(Xk);
 	tmp_vel = JudgeLIM_Xk_Vel(Xk + 3);
 	tmp_pos = JudgeLIM_Xk_Pos(Xk + 6);
-	//·µ»ØÖµ0£º³¬ÏŞ  1£º²»³¬ÏŞ
+	//è¿”å›å€¼0ï¼šè¶…é™  1ï¼šä¸è¶…é™
 	return ((1 == tmp_phi) && (1 == tmp_vel) && (1 == tmp_pos));
 }
 
 bool_t JudgeLIM_Xk_AVPED(double* Xk)
 {
 	bool_t tmp_phi = 0, tmp_vel = 0, tmp_pos = 0, tmp_eb = 0, tmp_db = 0;
-	//0:³¬ÏŞ  1£º²»³¬ÏŞ
+	//0:è¶…é™  1ï¼šä¸è¶…é™
 	tmp_phi = JudgeLIM_Xk_Phi(Xk);
 	tmp_vel = JudgeLIM_Xk_Vel(Xk + 3);
 	tmp_pos = JudgeLIM_Xk_Pos(Xk + 6);
 	tmp_eb = JudgeLIM_Xk_EB(Xk + 9);
 	tmp_db = JudgeLIM_Xk_DB(Xk + 12);
-	//·µ»ØÖµ0£º³¬ÏŞ  1£º²»³¬ÏŞ
+	//è¿”å›å€¼0ï¼šè¶…é™  1ï¼šä¸è¶…é™
 	return ((1 == tmp_phi) && (1 == tmp_vel) && (1 == tmp_pos) && (1 == tmp_eb) && (1 == tmp_db));
 }
 
@@ -4004,7 +4009,7 @@ bool_t JudgeLIM_Xk_Phi(double* Xk_phi)
 	unsigned char i = 0;
 	double att_err_max = NAVI_ATT_FIX_LIM;
 	bool_t within_limit = 1;
-	// ºÏ²¢ÅĞ¶ÏºÍÔ¼Êø£¬¼õÉÙ·ÖÖ§ºÍÖØ¸´´úÂë
+	// åˆå¹¶åˆ¤æ–­å’Œçº¦æŸï¼Œå‡å°‘åˆ†æ”¯å’Œé‡å¤ä»£ç 
 	for (i = 0; i < 3; ++i) {
 		if (fabs(Xk_phi[i]) > att_err_max) {
 			Constraint(&Xk_phi[i], att_err_max);
@@ -4104,7 +4109,7 @@ void Pxx_Constrain(unsigned char i, double* Pxx, bool_t* state, double* pmin, do
 
 	if ((*p <= pmax[i]) && (*p >= pmin[i]))
 	{
-		return;   // Î´³¬ÏŞÔòÖ±½Ó·µ»Ø
+		return;   // æœªè¶…é™åˆ™ç›´æ¥è¿”å›
 	}
 	else if (*p > pmax[i])
 	{
@@ -4210,20 +4215,20 @@ void ConvextedVel(double* Cnvctd_Vel, double* ecdis_XYZ, double* Pos_a, double L
 void ENUToE_avp(double* Pos_n, double* Vel_n, double* Pos_e, double* Vel_e, double* Cen, double* Cne)
 {
 	double dRn = 0.0;//RN
-	double dCos_Lat = 0.0;//Î³¶ÈÓàÏÒÖµ
-	double dSin_Lat = 0.0;//Î³¶ÈÕıÏÒÖµ
-	double dCos_Lon = 0.0;//¾­¶ÈÓàÏÒÖµ
-	double dSin_Lon = 0.0;//¾­¶ÈÕıÏÒÖµ
-	dCos_Lat = cos(Pos_n[0]);//¼ÆËãÎ³¶ÈÓàÏÒÖµ
-	dSin_Lat = sin(Pos_n[0]);//¼ÆËãÎ³¶ÈÕıÏÒÖµ
-	dCos_Lon = cos(Pos_n[1]);//¼ÆËã¾­¶ÈÓàÏÒÖµ
-	dSin_Lon = sin(Pos_n[1]);//¼ÆËã¾­¶ÈÕıÏÒÖµ
+	double dCos_Lat = 0.0;//çº¬åº¦ä½™å¼¦å€¼
+	double dSin_Lat = 0.0;//çº¬åº¦æ­£å¼¦å€¼
+	double dCos_Lon = 0.0;//ç»åº¦ä½™å¼¦å€¼
+	double dSin_Lon = 0.0;//ç»åº¦æ­£å¼¦å€¼
+	dCos_Lat = cos(Pos_n[0]);//è®¡ç®—çº¬åº¦ä½™å¼¦å€¼
+	dSin_Lat = sin(Pos_n[0]);//è®¡ç®—çº¬åº¦æ­£å¼¦å€¼
+	dCos_Lon = cos(Pos_n[1]);//è®¡ç®—ç»åº¦ä½™å¼¦å€¼
+	dSin_Lon = sin(Pos_n[1]);//è®¡ç®—ç»åº¦æ­£å¼¦å€¼
 	dRn = NAVI_GLVRE / Safe_sqrt(1 - NAVI_GLVE2 * dSin_Lat * dSin_Lat);
-	//Pos_e[3](ECEF×ø±êÏµÏÂÎ»ÖÃµÄÈı¸ö·ÖÁ¿)
+	//Pos_e[3](ECEFåæ ‡ç³»ä¸‹ä½ç½®çš„ä¸‰ä¸ªåˆ†é‡)
 	Pos_e[0] = (dRn + Pos_n[2]) * dCos_Lat * dCos_Lon;
 	Pos_e[1] = (dRn + Pos_n[2]) * dCos_Lat * dSin_Lon;
 	Pos_e[2] = (dRn * (1 - NAVI_GLVE2) + Pos_n[2]) * dSin_Lat;
-	//daEtoENU[9](ECEF×ø±êÏµµ½¶«±±Ìì×ø±êÏµµÄ×ª»»¾ØÕó)
+	//daEtoENU[9](ECEFåæ ‡ç³»åˆ°ä¸œåŒ—å¤©åæ ‡ç³»çš„è½¬æ¢çŸ©é˜µ)
 	Cne[0] = -dSin_Lon;
 	Cne[1] = dCos_Lon;
 	Cne[2] = 0;
@@ -4233,44 +4238,44 @@ void ENUToE_avp(double* Pos_n, double* Vel_n, double* Pos_e, double* Vel_e, doub
 	Cne[6] = dCos_Lat * dCos_Lon;
 	Cne[7] = dCos_Lat * dSin_Lon;
 	Cne[8] = dSin_Lat;
-	//ÇódaEtoENU¾ØÕóµÄ×ªÖÃ¾ØÕó,´æ´¢ÔÚdaENUtoE¾ØÕóÖĞ
+	//æ±‚daEtoENUçŸ©é˜µçš„è½¬ç½®çŸ©é˜µ,å­˜å‚¨åœ¨daENUtoEçŸ©é˜µä¸­
 	Matrix_Trans(3, 3, Cne, Cen);
-	//¾ØÕó³Ë·¨ Vel_e=daENUtoE*Vel_n
+	//çŸ©é˜µä¹˜æ³• Vel_e=daENUtoE*Vel_n
 	Matrix_Mul(3, 3, 1, Cen, Vel_n, Vel_e);
 }
 void EToENU_avp(double* Pos_e, double* Vel_e, double* Pos_n, double* Vel_n)
 {
-	double dEarth_p = 0.0;//µØĞÄµØ¹Ì×ø±êÏµ×ª»»µ½µØÀí×ø±êÏµ²ÎÊıp
-	double dEarth_b = 0.0;//µØĞÄµØ¹Ì×ø±êÏµ×ª»»µ½µØÀí×ø±êÏµ²ÎÊıb
-	double dEtoENU_sinJ = 0.0;//µØĞÄµØ¹Ì×ø±êÏµ×ª»»µ½µØÀí×ø±êÏµ²ÎÊısinJ
-	double dEtoENU_cosJ = 0.0;//µØĞÄµØ¹Ì×ø±êÏµ×ª»»µ½µØÀí×ø±êÏµ²ÎÊıcosJ
-	double dEtoENU_e1 = 0.0;//µØĞÄµØ¹Ì×ø±êÏµ×ª»»µ½µØÀí×ø±êÏµ²ÎÊıe1
-	double dCos_Lat = 0.0;//Î³¶ÈÓàÏÒÖµ
-	double dSin_Lat = 0.0;//Î³¶ÈÕıÏÒÖµ
-	double dCos_Lon = 0.0;//¾­¶ÈÓàÏÒÖµ
-	double dSin_Lon = 0.0;//¾­¶ÈÕıÏÒÖµ
+	double dEarth_p = 0.0;//åœ°å¿ƒåœ°å›ºåæ ‡ç³»è½¬æ¢åˆ°åœ°ç†åæ ‡ç³»å‚æ•°p
+	double dEarth_b = 0.0;//åœ°å¿ƒåœ°å›ºåæ ‡ç³»è½¬æ¢åˆ°åœ°ç†åæ ‡ç³»å‚æ•°b
+	double dEtoENU_sinJ = 0.0;//åœ°å¿ƒåœ°å›ºåæ ‡ç³»è½¬æ¢åˆ°åœ°ç†åæ ‡ç³»å‚æ•°sinJ
+	double dEtoENU_cosJ = 0.0;//åœ°å¿ƒåœ°å›ºåæ ‡ç³»è½¬æ¢åˆ°åœ°ç†åæ ‡ç³»å‚æ•°cosJ
+	double dEtoENU_e1 = 0.0;//åœ°å¿ƒåœ°å›ºåæ ‡ç³»è½¬æ¢åˆ°åœ°ç†åæ ‡ç³»å‚æ•°e1
+	double dCos_Lat = 0.0;//çº¬åº¦ä½™å¼¦å€¼
+	double dSin_Lat = 0.0;//çº¬åº¦æ­£å¼¦å€¼
+	double dCos_Lon = 0.0;//ç»åº¦ä½™å¼¦å€¼
+	double dSin_Lon = 0.0;//ç»åº¦æ­£å¼¦å€¼
 	double Cne[9] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
 	dEarth_p = Safe_sqrt(Pos_e[0] * Pos_e[0] + Pos_e[1] * Pos_e[1]);
 	dEarth_b = NAVI_GLVRE * Safe_sqrt(1 - NAVI_GLVE2);
 	dEtoENU_sinJ = Pos_e[2] * NAVI_GLVRE / Safe_Den(Safe_sqrt((Pos_e[2] * NAVI_GLVRE) * (Pos_e[2] * NAVI_GLVRE) + (dEarth_p * dEarth_b) * (dEarth_p * dEarth_b)));
 	dEtoENU_cosJ = dEarth_p * dEarth_b / Safe_Den(Safe_sqrt((Pos_e[2] * NAVI_GLVRE) * (Pos_e[2] * NAVI_GLVRE) + (dEarth_p * dEarth_b) * (dEarth_p * dEarth_b)));
 	dEtoENU_e1 = (NAVI_GLVRE / Safe_Den(dEarth_b)) * (NAVI_GLVRE / Safe_Den(dEarth_b)) - 1;
-	//Î³¶È
+	//çº¬åº¦
 	Pos_n[0] = Safe_atan2((Pos_e[2] + dEtoENU_e1 * dEarth_b * dEtoENU_sinJ * dEtoENU_sinJ * dEtoENU_sinJ),
 		(double)(dEarth_p - NAVI_GLVE2 * NAVI_GLVRE * dEtoENU_cosJ * dEtoENU_cosJ * dEtoENU_cosJ));
-	//Î³¶ÈÓàÏÒÖµ
+	//çº¬åº¦ä½™å¼¦å€¼
 	dCos_Lat = cos(Pos_n[0]);
-	//Î³¶ÈÕıÏÒÖµ
+	//çº¬åº¦æ­£å¼¦å€¼
 	dSin_Lat = sin(Pos_n[0]);
-	//¾­¶È
+	//ç»åº¦
 	Pos_n[1] = Safe_atan2(Pos_e[1], Pos_e[0]);
-	//¾­¶ÈÓàÏÒÖµ
+	//ç»åº¦ä½™å¼¦å€¼
 	dCos_Lon = cos(Pos_n[1]);
-	//¾­¶ÈÕıÏÒÖµ
+	//ç»åº¦æ­£å¼¦å€¼
 	dSin_Lon = sin(Pos_n[1]);
-	//¸ß¶È
+	//é«˜åº¦
 	Pos_n[2] = dEarth_p / Safe_Den(dCos_Lat) - NAVI_GLVRE / Safe_Den(Safe_sqrt(1 - NAVI_GLVE2 * dSin_Lat * dSin_Lat));
-	//EtoENU[9]ÊÇECEF×ø±êÏµµ½ENU×ø±êÏµµÄ×ª»»¾ØÕó
+	//EtoENU[9]æ˜¯ECEFåæ ‡ç³»åˆ°ENUåæ ‡ç³»çš„è½¬æ¢çŸ©é˜µ
 	Cne[0] = -dSin_Lon;
 	Cne[1] = dCos_Lon;
 	Cne[2] = 0;
@@ -4280,25 +4285,25 @@ void EToENU_avp(double* Pos_e, double* Vel_e, double* Pos_n, double* Vel_n)
 	Cne[6] = dCos_Lat * dCos_Lon;
 	Cne[7] = dCos_Lat * dSin_Lon;
 	Cne[8] = dSin_Lat;
-	//¾ØÕó³Ë·¨  Vel_n=dEtoENU*Vel_e
+	//çŸ©é˜µä¹˜æ³•  Vel_n=dEtoENU*Vel_e
 	Matrix_Mul(3, 3, 1, Cne, Vel_e, Vel_n);
 }
 void Cal_Cege(double Lat0, double Lon0, double A0, double* Ceg, double* Cge)
 {
-	double dCos_Azi = 0.0;//Éä»÷·½Î»½ÇÓàÏÒÖµ
-	double dSin_Azi = 0.0;//Éä»÷·½Î»½ÇÕıÏÒÖµ
-	double dCos_Lat = 0.0;//Î³¶ÈÓàÏÒÖµ
-	double dSin_Lat = 0.0;//Î³¶ÈÕıÏÒÖµ
-	double dCos_Lon = 0.0;//¾­¶ÈÓàÏÒÖµ
-	double dSin_Lon = 0.0;//¾­¶ÈÕıÏÒÖµ
+	double dCos_Azi = 0.0;//å°„å‡»æ–¹ä½è§’ä½™å¼¦å€¼
+	double dSin_Azi = 0.0;//å°„å‡»æ–¹ä½è§’æ­£å¼¦å€¼
+	double dCos_Lat = 0.0;//çº¬åº¦ä½™å¼¦å€¼
+	double dSin_Lat = 0.0;//çº¬åº¦æ­£å¼¦å€¼
+	double dCos_Lon = 0.0;//ç»åº¦ä½™å¼¦å€¼
+	double dSin_Lon = 0.0;//ç»åº¦æ­£å¼¦å€¼
 
-	dCos_Azi = cos(A0);//ÇóÉä»÷·½Î»½ÇÓàÏÒÖµ
-	dSin_Azi = sin(A0);//ÇóÉä»÷·½Î»½ÇÕıÏÒÖµ
-	dCos_Lat = cos(Lat0);//ÇóÎ³¶ÈÓàÏÒÖµ
-	dSin_Lat = sin(Lat0);//ÇóÎ³¶ÈÕıÏÒÖµ
-	dCos_Lon = cos(Lon0);//Çó¾­¶ÈÓàÏÒÖµ
-	dSin_Lon = sin(Lon0);//Çó¾­¶ÈÕıÏÒÖµ
-	//daGtoE[9]ÊÇ·¢Éä×ø±êÏµµ½ECEF×ø±êÏµµÄ×ª»»¾ØÕó
+	dCos_Azi = cos(A0);//æ±‚å°„å‡»æ–¹ä½è§’ä½™å¼¦å€¼
+	dSin_Azi = sin(A0);//æ±‚å°„å‡»æ–¹ä½è§’æ­£å¼¦å€¼
+	dCos_Lat = cos(Lat0);//æ±‚çº¬åº¦ä½™å¼¦å€¼
+	dSin_Lat = sin(Lat0);//æ±‚çº¬åº¦æ­£å¼¦å€¼
+	dCos_Lon = cos(Lon0);//æ±‚ç»åº¦ä½™å¼¦å€¼
+	dSin_Lon = sin(Lon0);//æ±‚ç»åº¦æ­£å¼¦å€¼
+	//daGtoE[9]æ˜¯å‘å°„åæ ‡ç³»åˆ°ECEFåæ ‡ç³»çš„è½¬æ¢çŸ©é˜µ
 	Ceg[0] = -dCos_Azi * dSin_Lat * dCos_Lon - dSin_Azi * dSin_Lon;
 	Ceg[1] = dCos_Lat * dCos_Lon;
 	Ceg[2] = dSin_Azi * dSin_Lat * dCos_Lon - dCos_Azi * dSin_Lon;
@@ -4308,25 +4313,25 @@ void Cal_Cege(double Lat0, double Lon0, double A0, double* Ceg, double* Cge)
 	Ceg[6] = dCos_Azi * dCos_Lat;
 	Ceg[7] = dSin_Lat;
 	Ceg[8] = -dSin_Azi * dCos_Lat;
-	//¾ØÕóÇó×ªÖÃ  daEtoG=(daGtoE)^T
+	//çŸ©é˜µæ±‚è½¬ç½®  daEtoG=(daGtoE)^T
 	Matrix_Trans(3, 3, Ceg, Cge);
 }
 void GToA_avp(double* Pos_g, double* Vel_g, double* Pos_a, double* Vel_a, double* ecdis_XYZ, double* Cnvctd_Vel, double Lat0, double Azi0, double ASys_Time, double* Cag, double* Cga)
 {
-	double dEarth_Bx = 0.0;//·¢Éäµã²ÎÊıbx
-	double dEarth_By = 0.0;//·¢Éäµã²ÎÊıby
-	double dEarth_Bz = 0.0;//·¢Éäµã²ÎÊıbz
-	double dtime = 0.0;//Ê±¼ä
-	double dCos_WieT = 0.0;//µØÇò×Ô×ª½ÇËÙ¶ÈWie³ËÒÔÊ±¼ä,ÇóÓàÏÒÖµ
-	double dSin_WieT = 0.0;//µØÇò×Ô×ª½ÇËÙ¶ÈWie³ËÒÔÊ±¼ä,ÇóÕıÏÒÖµ
+	double dEarth_Bx = 0.0;//å‘å°„ç‚¹å‚æ•°bx
+	double dEarth_By = 0.0;//å‘å°„ç‚¹å‚æ•°by
+	double dEarth_Bz = 0.0;//å‘å°„ç‚¹å‚æ•°bz
+	double dtime = 0.0;//æ—¶é—´
+	double dCos_WieT = 0.0;//åœ°çƒè‡ªè½¬è§’é€Ÿåº¦Wieä¹˜ä»¥æ—¶é—´,æ±‚ä½™å¼¦å€¼
+	double dSin_WieT = 0.0;//åœ°çƒè‡ªè½¬è§’é€Ÿåº¦Wieä¹˜ä»¥æ—¶é—´,æ±‚æ­£å¼¦å€¼
 	double Pos_g_tmp[3] = { 0.0,0.0,0.0 };
-	dtime = ASys_Time;//·¢¹ßÏµ½¨Á¢Ê±¼ä
+	dtime = ASys_Time;//å‘æƒ¯ç³»å»ºç«‹æ—¶é—´
 	dCos_WieT = cos(NAVI_ETH_WIE * dtime);
 	dSin_WieT = sin(NAVI_ETH_WIE * dtime);
 	dEarth_Bx = cos(Lat0) * cos(Azi0);
 	dEarth_By = sin(Lat0);
 	dEarth_Bz = -cos(Lat0) * sin(Azi0);
-	//daAtoG[9]ÊÇ·¢Éä¹ßĞÔÏµµ½·¢Éä×ø±êÏµµÄ×ª»»¾ØÕó
+	//daAtoG[9]æ˜¯å‘å°„æƒ¯æ€§ç³»åˆ°å‘å°„åæ ‡ç³»çš„è½¬æ¢çŸ©é˜µ
 	Cga[0] = 1 - (1 - dEarth_Bx * dEarth_Bx) * (1 - dCos_WieT);
 	Cga[1] = dEarth_Bx * dEarth_By * (1 - dCos_WieT) + dEarth_Bz * dSin_WieT;
 	Cga[2] = dEarth_Bx * dEarth_Bz * (1 - dCos_WieT) - dEarth_By * dSin_WieT;
@@ -4336,9 +4341,9 @@ void GToA_avp(double* Pos_g, double* Vel_g, double* Pos_a, double* Vel_a, double
 	Cga[6] = dEarth_Bz * dEarth_Bx * (1 - dCos_WieT) + dEarth_By * dSin_WieT;
 	Cga[7] = dEarth_Bz * dEarth_By * (1 - dCos_WieT) - dEarth_Bx * dSin_WieT;
 	Cga[8] = 1 - (1 - dEarth_Bz * dEarth_Bz) * (1 - dCos_WieT);
-	//¾ØÕóÇó×ªÖÃ
+	//çŸ©é˜µæ±‚è½¬ç½®
 	Matrix_Trans(3, 3, Cga, Cag);
-	//¾ØÕó³Ë·¨ Pos_a=daGtoA*Pos_g
+	//çŸ©é˜µä¹˜æ³• Pos_a=daGtoA*Pos_g
 	Pos_g_tmp[0] = Pos_g[0] + ecdis_XYZ[0];
 	Pos_g_tmp[1] = Pos_g[1] + ecdis_XYZ[1];
 	Pos_g_tmp[2] = Pos_g[2] + ecdis_XYZ[2];
@@ -4346,9 +4351,9 @@ void GToA_avp(double* Pos_g, double* Vel_g, double* Pos_a, double* Vel_a, double
 	Pos_a[0] = Pos_a[0] - ecdis_XYZ[0];
 	Pos_a[1] = Pos_a[1] - ecdis_XYZ[1];
 	Pos_a[2] = Pos_a[2] - ecdis_XYZ[2];
-	//¾ØÕó³Ë·¨ Vel_a=daGtoA*Vel_g
+	//çŸ©é˜µä¹˜æ³• Vel_a=daGtoA*Vel_g
 	Matrix_Mul(3, 3, 1, Cag, Vel_g, Vel_a);
-	//¼ÆËãµØÇòÇ£Á¬ËÙ¶È
+	//è®¡ç®—åœ°çƒç‰µè¿é€Ÿåº¦
 	ConvextedVel(Cnvctd_Vel, ecdis_XYZ, Pos_a, Lat0, Azi0);
 	Vel_a[0] = Vel_a[0] + Cnvctd_Vel[0];
 	Vel_a[1] = Vel_a[1] + Cnvctd_Vel[1];
@@ -4356,19 +4361,19 @@ void GToA_avp(double* Pos_g, double* Vel_g, double* Pos_a, double* Vel_a, double
 }
 void AToG_avp(double* Pos_a, double* Vel_a, double* Pos_g, double* Vel_g, double* ecdis_XYZ, double* Cnvctd_Vel, double Lat0, double Azi0, double ASys_Time, double* Cga, double* Cag)
 {
-	double Pos_a_tmp[3] = { 0.0,0.0,0.0 };//·¢¹ßÏµÎ»ÖÃ
-	double Vel_a_tmp[3] = { 0.0,0.0,0.0 };//·¢¹ßÏµËÙ¶È
-	double dCosWieT = 0.0;//µØÇò×Ô×ª½ÇËÙ¶ÈWie³ËÒÔÊ±¼ä,ÇóÓàÏÒÖµ
-	double dSin_WieT = 0.0;//µØÇò×Ô×ª½ÇËÙ¶ÈWie³ËÒÔÊ±¼ä,ÇóÕıÏÒÖµ
-	double dEarth_Bx = 0.0;//·¢Éäµã²ÎÊıbx
-	double dEarth_By = 0.0;//·¢Éäµã²ÎÊıby
-	double dEarth_Bz = 0.0;//·¢Éäµã²ÎÊıbz
-	dCosWieT = cos(NAVI_ETH_WIE * ASys_Time);//µØÇò×Ô×ª½ÇËÙ¶ÈWie³ËÒÔÊ±¼ä,ÇóÓàÏÒÖµ
-	dSin_WieT = sin(NAVI_ETH_WIE * ASys_Time);//µØÇò×Ô×ª½ÇËÙ¶ÈWie³ËÒÔÊ±¼ä,ÇóÕıÏÒÖµ
+	double Pos_a_tmp[3] = { 0.0,0.0,0.0 };//å‘æƒ¯ç³»ä½ç½®
+	double Vel_a_tmp[3] = { 0.0,0.0,0.0 };//å‘æƒ¯ç³»é€Ÿåº¦
+	double dCosWieT = 0.0;//åœ°çƒè‡ªè½¬è§’é€Ÿåº¦Wieä¹˜ä»¥æ—¶é—´,æ±‚ä½™å¼¦å€¼
+	double dSin_WieT = 0.0;//åœ°çƒè‡ªè½¬è§’é€Ÿåº¦Wieä¹˜ä»¥æ—¶é—´,æ±‚æ­£å¼¦å€¼
+	double dEarth_Bx = 0.0;//å‘å°„ç‚¹å‚æ•°bx
+	double dEarth_By = 0.0;//å‘å°„ç‚¹å‚æ•°by
+	double dEarth_Bz = 0.0;//å‘å°„ç‚¹å‚æ•°bz
+	dCosWieT = cos(NAVI_ETH_WIE * ASys_Time);//åœ°çƒè‡ªè½¬è§’é€Ÿåº¦Wieä¹˜ä»¥æ—¶é—´,æ±‚ä½™å¼¦å€¼
+	dSin_WieT = sin(NAVI_ETH_WIE * ASys_Time);//åœ°çƒè‡ªè½¬è§’é€Ÿåº¦Wieä¹˜ä»¥æ—¶é—´,æ±‚æ­£å¼¦å€¼
 	dEarth_Bx = cos(Lat0) * cos(Azi0);
 	dEarth_By = sin(Lat0);
 	dEarth_Bz = -cos(Lat0) * sin(Azi0);
-	//Cga[9]ÊÇ·¢Éä¹ßĞÔÏµµ½·¢Éä×ø±êÏµµÄ×ª»»¾ØÕó
+	//Cga[9]æ˜¯å‘å°„æƒ¯æ€§ç³»åˆ°å‘å°„åæ ‡ç³»çš„è½¬æ¢çŸ©é˜µ
 	Cga[0] = 1 - (1 - dEarth_Bx * dEarth_Bx) * (1 - dCosWieT);
 	Cga[1] = dEarth_Bx * dEarth_By * (1 - dCosWieT) + dEarth_Bz * dSin_WieT;
 	Cga[2] = dEarth_Bx * dEarth_Bz * (1 - dCosWieT) - dEarth_By * dSin_WieT;
@@ -4378,23 +4383,23 @@ void AToG_avp(double* Pos_a, double* Vel_a, double* Pos_g, double* Vel_g, double
 	Cga[6] = dEarth_Bz * dEarth_Bx * (1 - dCosWieT) + dEarth_By * dSin_WieT;
 	Cga[7] = dEarth_Bz * dEarth_By * (1 - dCosWieT) - dEarth_Bx * dSin_WieT;
 	Cga[8] = 1 - (1 - dEarth_Bz * dEarth_Bz) * (1 - dCosWieT);
-	//Cag ¾ØÕóÇó×ªÖÃ
+	//Cag çŸ©é˜µæ±‚è½¬ç½®
 	Matrix_Trans(3, 3, Cga, Cag);
 
 	Pos_a_tmp[0] = Pos_a[0] + ecdis_XYZ[0];
 	Pos_a_tmp[1] = Pos_a[1] + ecdis_XYZ[1];
 	Pos_a_tmp[2] = Pos_a[2] + ecdis_XYZ[2];
-	//¾ØÕó³Ë·¨ Pos_g=Cga*daPos_A
+	//çŸ©é˜µä¹˜æ³• Pos_g=Cga*daPos_A
 	Matrix_Mul(3, 3, 1, Cga, Pos_a_tmp, Pos_g);
 	Pos_g[0] = Pos_g[0] - ecdis_XYZ[0];
 	Pos_g[1] = Pos_g[1] - ecdis_XYZ[1];
 	Pos_g[2] = Pos_g[2] - ecdis_XYZ[2];
-	//¼ÆËãµØÇòÇ£Á¬ËÙ¶È
+	//è®¡ç®—åœ°çƒç‰µè¿é€Ÿåº¦
 	ConvextedVel(Cnvctd_Vel, ecdis_XYZ, Pos_a, Lat0, Azi0);
 	Vel_a_tmp[0] = Vel_a[0] - Cnvctd_Vel[0];
 	Vel_a_tmp[1] = Vel_a[1] - Cnvctd_Vel[1];
 	Vel_a_tmp[2] = Vel_a[2] - Cnvctd_Vel[2];
-	//¾ØÕó³Ë·¨ Vel_g=Cga*daVelo_A
+	//çŸ©é˜µä¹˜æ³• Vel_g=Cga*daVelo_A
 	Matrix_Mul(3, 3, 1, Cga, Vel_a_tmp, Vel_g);
 }
 void EtoG_avp(double* Pos_e, double* Vel_e, double* Pos_g, double* Vel_g, double* ecdis_XYZ, double* Cge)
@@ -4420,20 +4425,20 @@ double Cal_Range(double* Pos_g, double* ecdis_XYZ)
 
 	double cosbeta = 0.0;
 	double r = 0.0;
-	double beta = 0.0;  //µ¯ÏÂµã¶ÔÓ¦Éä³Ì½Ç
-	//¼ÆËã·¢ÉäÏµÏÂµØĞÄÊ¸¾¶
+	double beta = 0.0;  //å¼¹ä¸‹ç‚¹å¯¹åº”å°„ç¨‹è§’
+	//è®¡ç®—å‘å°„ç³»ä¸‹åœ°å¿ƒçŸ¢å¾„
 	r = Safe_sqrt((Pos_g[0] + ecdis_XYZ[0]) * (Pos_g[0] + ecdis_XYZ[0]) +
 		(Pos_g[1] + ecdis_XYZ[1]) * (Pos_g[1] + ecdis_XYZ[1]) +
 		(Pos_g[2] + ecdis_XYZ[2]) * (Pos_g[2] + ecdis_XYZ[2]));
 
-	//µ¯ÏÂµã¶ÔÓ¦µÄÉä³Ì½ÇµÄÓàÏÒÖµ
+	//å¼¹ä¸‹ç‚¹å¯¹åº”çš„å°„ç¨‹è§’çš„ä½™å¼¦å€¼
 	cosbeta = (ecdis_XYZ[0] * (Pos_g[0] + ecdis_XYZ[0]) +
 		ecdis_XYZ[1] * (Pos_g[1] + ecdis_XYZ[1]) +
 		ecdis_XYZ[2] * (Pos_g[2] + ecdis_XYZ[2])) /
 		Safe_Den(r) / Safe_Den(norm3(ecdis_XYZ));
-	//Çó³öµ¯ÏÂµã¶ÔÓ¦µÄÉä³Ì½Ç
+	//æ±‚å‡ºå¼¹ä¸‹ç‚¹å¯¹åº”çš„å°„ç¨‹è§’
 	beta = Safe_acos(cosbeta);
 
-	//°Ñº½³Ì/ĞĞ³Ì¸³Öµ¸ø½á¹¹Ìå
+	//æŠŠèˆªç¨‹/è¡Œç¨‹èµ‹å€¼ç»™ç»“æ„ä½“
 	return (beta * 6371004.0);
 }
