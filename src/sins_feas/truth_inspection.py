@@ -28,7 +28,8 @@ def _notebook(directory: Path) -> None:
 
     cells = [
         cell("# Complete truth trajectory\n\nAVP angles and positions are radians; velocity is ENU m/s. "
-             "IMU columns are per-sample increments (rad, m/s).\n", "markdown"),
+             "IMU files store per-sample increments (rad, m/s); plots convert them to "
+             "angular rate (°/s) and acceleration (m/s²).\n", "markdown"),
         cell("from pathlib import Path\nimport json\nimport numpy as np\n"
              "import matplotlib.pyplot as plt\n"
              f"folder = Path({str(directory.resolve())!r})\n"
@@ -37,6 +38,14 @@ def _notebook(directory: Path) -> None:
              "for name in ('truth_avp.tsv', 'truth_imu.tsv', 'truth_gnss.tsv', "
              "'truth_master.tsv')}\n"
              "boundary = metadata['alignment_end_s']\n"
+             "imu_hz = float(metadata['imu_hz'])\n"
+             "def plot_series(name, data, field):\n"
+             "    values = np.asarray(data[field], dtype=float)\n"
+             "    if name == 'truth_imu.tsv' and field.startswith('dtheta_'):\n"
+             "        return np.degrees(values * imu_hz), field.replace('dtheta_', 'omg_') + ' (°/s)'\n"
+             "    if name == 'truth_imu.tsv' and field.startswith('dv_'):\n"
+             "        return values * imu_hz, field.replace('dv_', 'acc_') + ' (m/s²)'\n"
+             "    return values, field\n"
              "print(json.dumps(metadata, ensure_ascii=False, indent=2))\n"),
         cell("for name, data in tables.items():\n"
              "    print(f'\\n{name}: {len(data):,} rows')\n"
@@ -52,9 +61,10 @@ def _notebook(directory: Path) -> None:
              "    fig, axes = plt.subplots(len(fields), 1, figsize=(13, 2.0*len(fields)), "
              "sharex=True, constrained_layout=True)\n"
              "    for ax, field in zip(np.atleast_1d(axes), fields):\n"
-             "        ax.plot(data['time_s'], data[field], lw=0.65)\n"
+             "        values, label = plot_series(name, data, field)\n"
+             "        ax.plot(data['time_s'], values, lw=0.65)\n"
              "        ax.axvline(boundary, color='red', lw=0.8)\n"
-             "        ax.set_ylabel(field); ax.grid(alpha=0.25)\n"
+             "        ax.set_ylabel(label); ax.grid(alpha=0.25)\n"
              "    np.atleast_1d(axes)[-1].set_xlabel('global time (s)')\n"
              "    fig.suptitle(name); plt.show(); plt.close(fig)\n"),
         cell("for name, data in tables.items():\n"
@@ -64,9 +74,10 @@ def _notebook(directory: Path) -> None:
              "    fig, axes = plt.subplots(len(fields), 1, figsize=(12, 1.8*len(fields)), "
              "sharex=True, constrained_layout=True)\n"
              "    for ax, field in zip(np.atleast_1d(axes), fields):\n"
-             "        ax.plot(data['time_s'][near], data[field][near], '.-')\n"
+             "        values, label = plot_series(name, data, field)\n"
+             "        ax.plot(data['time_s'][near], values[near], '.-')\n"
              "        ax.axvline(boundary, color='red', lw=0.8)\n"
-             "        ax.set_ylabel(field); ax.grid(alpha=0.25)\n"
+             "        ax.set_ylabel(label); ax.grid(alpha=0.25)\n"
              "    np.atleast_1d(axes)[-1].set_xlabel('global time (s)')\n"
              "    fig.suptitle(name + ' boundary zoom'); plt.show(); plt.close(fig)\n"),
     ]

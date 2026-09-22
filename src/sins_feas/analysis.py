@@ -9,7 +9,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.backends.backend_pdf import PdfPages
 
 RE = 6_378_137.0
 R2D = 180.0 / np.pi
@@ -107,7 +106,6 @@ def analyze(nav_path: Path, truth_path: Path, config: dict[str, Any], output_dir
 
 def create_reports(result: dict[str, Any], time_s: np.ndarray, errors: dict[str, np.ndarray],
                    valid: np.ndarray, output_dir: Path, config: dict[str, Any]) -> None:
-    figures = []
     labels = {"attitude_deg": ("Attitude error", "deg"),
               "velocity_mps": ("Velocity error", "m/s"),
               "position_m": ("Position error", "m")}
@@ -122,57 +120,34 @@ def create_reports(result: dict[str, Any], time_s: np.ndarray, errors: dict[str,
         axis.set(title=labels[metric][0], xlabel="Time (s)", ylabel=labels[metric][1])
         axis.grid(True, alpha=0.25); axis.legend(ncol=5, fontsize=8)
         fig.savefig(output_dir / f"{metric}.png", dpi=150)
-        figures.append(fig)
-    rows = []
+        plt.close(fig)
+    lines = [
+        f"# SINS/GNSS experiment: {config['experiment']['name']}",
+        "",
+        f"**Result:** {'PASS' if result['passed'] else 'FAIL'}",
+        "",
+        (f"Evaluated {result['evaluated_samples']} samples from "
+         f"{result['start_time_s']:.3f} s to {result['end_time_s']:.3f} s."),
+        "",
+        "## Statistics",
+        "",
+        "| Metric | Component | Mean | Std | Median | Max absolute | P95 absolute | P99 absolute |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
     for metric, components in result["statistics"].items():
         for component, stats in components.items():
-            rows.append(f"<tr><td>{metric}</td><td>{component}</td><td>{stats['mean']:.6g}</td>"
-                        f"<td>{stats['std']:.6g}</td><td>{stats['median']:.6g}</td>"
-                        f"<td>{stats['max_abs']:.6g}</td><td>{stats['p95_abs']:.6g}</td>"
-                        f"<td>{stats['p99_abs']:.6g}</td></tr>")
-    violation_html = "<p>None.</p>" if not result["violations"] else "<pre>" + \
-        json.dumps(result["violations"], ensure_ascii=False, indent=2) + "</pre>"
-    html = f"""<!doctype html><html><head><meta charset='utf-8'><title>SINS/GNSS report</title>
-<style>body{{font:14px system-ui;margin:2rem;max-width:1100px}}table{{border-collapse:collapse}}
-th,td{{border:1px solid #bbb;padding:.35rem;text-align:right}}th:first-child,td:first-child,
-th:nth-child(2),td:nth-child(2){{text-align:left}}img{{max-width:100%}}</style></head><body>
-<h1>SINS/GNSS experiment report</h1><p><strong>Result: {'PASS' if result['passed'] else 'FAIL'}</strong>
- · evaluated {result['evaluated_samples']} samples from {result['start_time_s']:.3f}s to
- {result['end_time_s']:.3f}s.</p><h2>Statistics</h2><table><thead><tr><th>Metric</th>
-<th>Component</th><th>Mean</th><th>Std</th><th>Median</th><th>Max |x|</th>
-<th>P95 |x|</th><th>P99 |x|</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
-<h2>First threshold crossings</h2>{violation_html}
-<h2>Error histories</h2>{''.join(f"<img src='{name}.png'>" for name in labels)}</body></html>"""
-    (output_dir / "report.html").write_text(html, encoding="utf-8")
-    with PdfPages(output_dir / "report.pdf", metadata={"Title": "SINS/GNSS report"}) as pdf:
-        cover, axis = plt.subplots(figsize=(8.27, 11.69))
-        axis.axis("off")
-        axis.text(0.05, 0.95, "SINS/GNSS experiment report", fontsize=22, va="top")
-        axis.text(0.05, 0.89, config["experiment"]["name"], fontsize=12, color="#444")
-        axis.text(0.05, 0.83, "PASS" if result["passed"] else "FAIL", fontsize=28,
-                  color="green" if result["passed"] else "red")
-        axis.text(0.05, 0.77,
-                  f"Evaluation window: {result['start_time_s']:.3f} to "
-                  f"{result['end_time_s']:.3f} s\nSamples: {result['evaluated_samples']:,}",
-                  va="top", fontsize=11, linespacing=1.5)
-        summary_rows = []
-        units = {"attitude_deg": "deg", "velocity_mps": "m/s", "position_m": "m"}
-        for metric, limit in (("attitude_deg", config["acceptance"]["attitude_deg"]),
-                              ("velocity_mps", config["acceptance"]["velocity_mps"]),
-                              ("position_m", config["acceptance"]["position_m"])):
-            maximum = result["statistics"][metric]["combined"]["max_abs"]
-            summary_rows.append([metric, f"{maximum:.6g}", f"{float(limit):.6g}", units[metric]])
-        table = axis.table(cellText=summary_rows, colLabels=["Metric", "Max |error|", "Limit", "Unit"],
-                           cellLoc="left", colLoc="left", bbox=[0.05, 0.48, 0.9, 0.19])
-        table.auto_set_font_size(False); table.set_fontsize(10)
-        axis.text(0.05, 0.42, "First threshold crossings", fontsize=13, weight="bold")
-        violation_text = ("None" if not result["violations"]
-                          else json.dumps(result["violations"], ensure_ascii=False, indent=2))
-        axis.text(0.05, 0.39, violation_text, va="top", family="monospace", fontsize=8)
-        axis.text(0.5, 0.025, "Page 1 of 4", ha="center", fontsize=8, color="#666")
-        pdf.savefig(cover)
-        plt.close(cover)
-        for page, figure in enumerate(figures, start=2):
-            figure.text(0.99, 0.01, f"Page {page} of 4", ha="right", fontsize=7, color="#666")
-            pdf.savefig(figure)
-            plt.close(figure)
+            lines.append(
+                f"| {metric} | {component} | {stats['mean']:.6g} | {stats['std']:.6g} | "
+                f"{stats['median']:.6g} | {stats['max_abs']:.6g} | "
+                f"{stats['p95_abs']:.6g} | {stats['p99_abs']:.6g} |"
+            )
+    lines.extend(("", "## First threshold crossings", ""))
+    if result["violations"]:
+        lines.extend(("```json", json.dumps(result["violations"], ensure_ascii=False, indent=2),
+                      "```", ""))
+    else:
+        lines.extend(("None.", ""))
+    lines.extend(("## Error histories", ""))
+    for metric, (label, _) in labels.items():
+        lines.extend((f"### {label}", "", f"![{label}]({metric}.png)", ""))
+    (output_dir / "report.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")

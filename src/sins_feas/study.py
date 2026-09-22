@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -34,15 +36,123 @@ from .truth_inspection import generate_study_truths
 def load_study_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     source = Path(path).resolve()
     cfg = yaml.safe_load(source.read_text(encoding="utf-8"))
+    if not isinstance(cfg, dict):
+        raise TypeError("study configuration root must be a mapping")
     required = {"study", "sampling", "site", "transfer_alignment", "ballistic", "errors",
                 "gnss_health", "capability", "navigation"}
     missing = required - set(cfg)
     if missing:
         raise ValueError(f"study configuration missing sections: {sorted(missing)}")
-    imu_hz = int(cfg["sampling"]["imu_hz"])
+    required_fields = {
+        "study": {"output_root", "base_seed", "monte_carlo_runs"},
+        "sampling": {"imu_hz", "time_update_hz", "gnss_hz", "master_hz"},
+        "site": {"latitude_deg", "longitude_deg", "altitude_m"},
+        "transfer_alignment": {"duration_s", "speed_mps", "mounting_arcmin",
+                               "maneuvers", "wing_rock", "accel_decel"},
+        "ballistic": {"duration_s", "nodes", "pure_sins_switches_s"},
+        "errors": {"master", "slave_imu", "gnss", "flexure"},
+        "gnss_health": {"baseline", "thresholds", "events"},
+        "capability": {"gyro", "accelerometer"},
+        "navigation": {"alignment", "imu_axes", "fix", "gnss_format", "trigger",
+                       "receiver_lever_arm_m", "master_lever_arm_m"},
+    }
+    for section, fields in required_fields.items():
+        if not isinstance(cfg[section], dict):
+            raise TypeError(f"{section} must be a mapping")
+        absent = fields - set(cfg[section])
+        if absent:
+            raise ValueError(f"{section} missing fields: {sorted(absent)}")
+    sampling = cfg["sampling"]
+    for key in ("imu_hz", "time_update_hz", "gnss_hz", "master_hz"):
+        value = sampling[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"sampling.{key} must be a positive integer")
+    imu_hz = sampling["imu_hz"]
     for key in ("time_update_hz", "gnss_hz", "master_hz"):
-        if imu_hz % int(cfg["sampling"][key]):
+        if imu_hz % sampling[key]:
             raise ValueError(f"sampling.{key} must divide sampling.imu_hz")
+    for key in ("base_seed", "monte_carlo_runs"):
+        value = cfg["study"][key]
+        minimum = 0 if key == "base_seed" else 1
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            raise ValueError(f"study.{key} must be an integer >= {minimum}")
+    quick_runs = cfg["study"].get("quick_runs")
+    if quick_runs is not None and (isinstance(quick_runs, bool) or not isinstance(quick_runs, int)
+                                   or quick_runs <= 0):
+        raise ValueError("study.quick_runs must be a positive integer or null")
+    for section, key in (("transfer_alignment", "duration_s"), ("ballistic", "duration_s")):
+        value = float(cfg[section][key])
+        if not math.isfinite(value) or value <= 0 or not math.isclose(value * imu_hz,
+                                                                      round(value * imu_hz), abs_tol=1e-8):
+            raise ValueError(f"{section}.{key} must be positive and align to IMU samples")
+    nodes = cfg["ballistic"]["nodes"]
+    if not isinstance(nodes, list) or len(nodes) < 2:
+        raise ValueError("ballistic.nodes must contain at least two nodes")
+    node_times = [float(node["time_s"]) for node in nodes]
+    if not all(math.isfinite(value) for value in node_times):
+        raise ValueError("ballistic node times must be finite")
+    if any(later <= earlier for earlier, later in pairwise(node_times)):
+        raise ValueError("ballistic node times must be strictly increasing")
+    for index, node in enumerate(nodes):
+        for key in ("speed_mps", "altitude_m"):
+            if not math.isfinite(float(node[key])):
+                raise ValueError(f"ballistic.nodes[{index}].{key} must be finite")
+    duration = float(cfg["ballistic"]["duration_s"])
+    switches = cfg["ballistic"]["pure_sins_switches_s"]
+    if not isinstance(switches, list) or any(
+        not math.isfinite(float(value)) or not 0 < float(value) < duration for value in switches
+    ) or len(set(switches)) != len(switches):
+        raise ValueError("ballistic.pure_sins_switches_s must be unique times inside navigation")
+    if any(not math.isclose(float(value) * imu_hz, round(float(value) * imu_hz), abs_tol=1e-8)
+           for value in switches):
+        raise ValueError("ballistic.pure_sins_switches_s must align to IMU samples")
+    nav = cfg["navigation"]
+    supported = {"alignment": "transfer", "imu_axes": "rfu", "fix": "vp",
+                 "gnss_format": "enu", "trigger": "external"}
+    for key, value in supported.items():
+        if nav.get(key) != value:
+            raise ValueError(f"navigation.{key} must be {value} for this study generator")
+    for key in ("receiver_lever_arm_m", "master_lever_arm_m"):
+        arm = nav[key]
+        if not isinstance(arm, list) or len(arm) != 3 or not all(
+            math.isfinite(float(value)) for value in arm
+        ):
+            raise ValueError(f"navigation.{key} must contain three finite components")
+    for group, keys in {
+        "slave_imu": ("gyro_bias_sigma_dph", "gyro_arw_deg_sqrt_h", "accel_bias_sigma_ug",
+                      "accel_vrw_ug_sqrt_hz"),
+        "gnss": ("position_sigma_m", "velocity_sigma_mps"),
+        "master": ("heading_sigma_deg", "horizontal_attitude_sigma_deg",
+                   "velocity_sigma_mps", "fixed_delay_ms"),
+        "flexure": ("sigma_arcmin",),
+    }.items():
+        for key in keys:
+            value = float(cfg["errors"][group][key])
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"errors.{group}.{key} must be finite and nonnegative")
+    for group, key in (("gnss", "position_correlation_s"),):
+        value = float(cfg["errors"][group][key])
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"errors.{group}.{key} must be finite and positive")
+    tau = cfg["errors"]["flexure"]["tau_s"]
+    if not isinstance(tau, list) or len(tau) != 3 or any(
+        not math.isfinite(float(value)) or float(value) <= 0 for value in tau
+    ):
+        raise ValueError("errors.flexure.tau_s must contain three positive values")
+    delay = cfg["errors"]["master"]["random_delay_ms"]
+    if not isinstance(delay, list) or len(delay) != 2 or any(
+        not math.isfinite(float(value)) or float(value) < 0 for value in delay
+    ) or delay[1] < delay[0]:
+        raise ValueError("errors.master.random_delay_ms must be an ordered nonnegative range")
+    for key in ("speed_mps",):
+        value = float(cfg["transfer_alignment"][key])
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"transfer_alignment.{key} must be positive and finite")
+    mounting = cfg["transfer_alignment"]["mounting_arcmin"]
+    if not isinstance(mounting, list) or len(mounting) != 3 or any(
+        not math.isfinite(float(value)) for value in mounting
+    ):
+        raise ValueError("transfer_alignment.mounting_arcmin must contain three finite values")
     if float(cfg["ballistic"]["nodes"][-1]["time_s"]) != float(cfg["ballistic"]["duration_s"]):
         raise ValueError("last ballistic node must equal ballistic duration")
     first_node = cfg["ballistic"]["nodes"][0]
@@ -57,7 +167,7 @@ def load_study_config(path: str | Path) -> tuple[dict[str, Any], Path]:
 
 
 def _run_root(cfg: dict[str, Any]) -> Path:
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     return PROJECT_ROOT / cfg["study"]["output_root"] / f"study_{stamp}"
 
 
@@ -68,28 +178,20 @@ def _render(value: Any) -> str:
 
 
 def _driver_configuration(cfg: dict[str, Any], run_dir: Path, generated: GeneratedInputs,
-                          phase: str, switch_s: float | None,
-                          inherited_error: np.ndarray | None = None) -> str:
+                          phase: str, switch_s: float | None) -> str:
     nav, sampling = cfg["navigation"], cfg["sampling"]
     first = generated.truth_avp[0]
     mounting = np.asarray(cfg["transfer_alignment"]["mounting_arcmin"], float)
     initial_attitude = first[:3].copy()
     initial_velocity = first[3:6].copy()
     initial_position = first[6:9].copy()
-    if phase == "transfer":
+    if phase in ("transfer", "continuous"):
         initial_attitude += np.radians(mounting / 60.0)
         alignment, duration, post = "transfer", cfg["transfer_alignment"]["duration_s"], 4
-        schedule = "none"
+        schedule = ("none" if switch_s is None else
+                    f"{float(cfg['transfer_alignment']['duration_s']) + float(switch_s)}:3")
     else:
-        if inherited_error is not None:
-            initial_attitude += inherited_error[:3] / 60.0 * np.pi / 180.0
-            initial_velocity += inherited_error[3:6]
-            initial_position[0] += inherited_error[7] / 6_378_137.0
-            initial_position[1] += inherited_error[6] / (
-                6_378_137.0 * np.cos(initial_position[0]))
-            initial_position[2] += inherited_error[8]
-        alignment, duration, post = "all_external", 0, 4
-        schedule = "none" if switch_s is None else f"{switch_s}:3"
+        raise ValueError(f"unsupported study phase: {phase}")
     values = {
         "imu_path": run_dir / "inputs" / "input_imu.tsv",
         "truth_path": run_dir / "inputs" / "truth_avp.tsv",
@@ -113,53 +215,105 @@ def _driver_configuration(cfg: dict[str, Any], run_dir: Path, generated: Generat
         # Millisecond delay is applied by interpolation in input_master; the driver
         # must not quantize it to the 25 Hz master-data period.
         "gnss_delay_samples": 0, "master_delay_samples": 0,
+        "require_health_columns": 1,
+        "expected_samples": len(generated.truth_avp),
     }
+    if phase == "continuous":
+        values["require_alignment_end"] = 1
     return "\n".join(f"{key}={_render(value)}" for key, value in values.items()) + "\n"
 
 
 def _execute_run(cfg: dict[str, Any], root: Path, relative: str, generated: GeneratedInputs,
-                 driver: Path, phase: str, switch_s: float | None = None,
-                 inherited_error: np.ndarray | None = None) -> tuple[Path, np.ndarray]:
+                 driver: Path, phase: str, switch_s: float | None = None
+                 ) -> tuple[Path, np.ndarray]:
     run_dir = root / relative
     (run_dir / "outputs").mkdir(parents=True, exist_ok=True)
-    truth_directory = root / "truth" / "accel_decel_wing_rock" / "stages" / phase
+    truth_directory = root / "truth" / "accel_decel_wing_rock"
+    if phase != "continuous":
+        truth_directory = truth_directory / "stages" / phase
     save_inputs(run_dir / "inputs", generated, truth_directory)
-    config_text = _driver_configuration(cfg, run_dir, generated, phase, switch_s, inherited_error)
+    config_text = _driver_configuration(cfg, run_dir, generated, phase, switch_s)
     (run_dir / "driver.conf").write_text(config_text, encoding="utf-8")
     (run_dir / "config_snapshot.yaml").write_text(
         yaml.safe_dump({key: value for key, value in cfg.items() if not key.startswith("_")},
                        allow_unicode=True, sort_keys=False), encoding="utf-8")
     before = algorithm_hashes()
+    manifest_path = run_dir / "manifest.json"
+    manifest = {
+        "seed": generated.metadata["seed"], "phase": phase, "switch_s": switch_s,
+        "error_draws": generated.metadata, "algorithm_hashes": before,
+        "created_utc": datetime.now(UTC).isoformat(), "status": "running",
+    }
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     process = subprocess.run([str(driver), str(run_dir / "driver.conf")], text=True,
                              capture_output=True, check=False)
     (run_dir / "run.log").write_text(process.stdout + process.stderr, encoding="utf-8")
     if process.returncode:
+        manifest.update(status="failed", reason=f"driver exit {process.returncode}")
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         raise RuntimeError(f"driver failed for {relative}: {process.stderr.strip()}")
     after = algorithm_hashes()
     if before != after:
+        manifest.update(status="failed", reason="algorithm sources changed during simulation")
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         raise RuntimeError("algorithm changed during simulation")
-    errors = navigation_errors(run_dir / "outputs" / "navigation.tsv",
-                               run_dir / "inputs" / "truth_avp.tsv", run_dir / "errors.tsv")
-    nav_output = np.genfromtxt(run_dir / "outputs" / "navigation.tsv", delimiter="\t",
-                               names=True, dtype=None, encoding="utf-8")
-    diagnostics = {
-        "final_state_15": [float(nav_output[f"state_{index}"][-1]) for index in range(15)],
-        "final_covariance_diagonal_15": [
-            float(nav_output[f"covariance_{index}"][-1]) for index in range(15)
-        ],
-        "final_phase": str(nav_output["phase"][-1]),
-        "final_error_code": int(nav_output["error_code"][-1]),
-    }
-    (run_dir / "state_diagnostics.json").write_text(
-        json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding="utf-8")
-    manifest = {
-        "seed": generated.metadata["seed"], "phase": phase, "switch_s": switch_s,
-        "error_draws": generated.metadata, "algorithm_hashes": before,
-        "created_utc": datetime.now(UTC).isoformat(),
-    }
-    (run_dir / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        errors = navigation_errors(run_dir / "outputs" / "navigation.tsv",
+                                   run_dir / "inputs" / "truth_avp.tsv", run_dir / "errors.tsv")
+        nav_output = np.genfromtxt(run_dir / "outputs" / "navigation.tsv", delimiter="\t",
+                                   names=True, dtype=None, encoding="utf-8")
+        if phase == "continuous":
+            _write_continuous_transitions(run_dir, nav_output, cfg, switch_s)
+        diagnostics = {
+            "final_state_15": [float(nav_output[f"state_{index}"][-1]) for index in range(15)],
+            "final_covariance_diagonal_15": [
+                float(nav_output[f"covariance_{index}"][-1]) for index in range(15)
+            ],
+            "final_phase": str(nav_output["phase"][-1]),
+            "final_error_code": int(nav_output["error_code"][-1]),
+        }
+        (run_dir / "state_diagnostics.json").write_text(
+            json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding="utf-8")
+    except (ValueError, KeyError, IndexError) as exc:
+        manifest.update(status="invalid", reason=str(exc))
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        raise
+    manifest["status"] = "completed"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return run_dir, errors
+
+
+def _write_continuous_transitions(run_dir: Path, output: np.ndarray,
+                                  cfg: dict[str, Any], switch_s: float | None) -> None:
+    output = np.atleast_1d(output)
+    end = np.flatnonzero(output["phase"] == "alignment_end")
+    if len(end) != 1 or end[0] + 1 >= len(output):
+        raise ValueError("continuous trial must have exactly one alignment completion")
+    index = int(end[0])
+    if output["phase"][index + 1] != "integrated" or output["command_code"][index + 1] != 4:
+        raise ValueError("integrated navigation did not follow alignment completion")
+    result: dict[str, Any] = {
+        "physical_navigation_start_s": float(cfg["transfer_alignment"]["duration_s"]),
+        "alignment_end": {"sample": index + 1, "time_s": float(output["time_s"][index])},
+        "integrated_start": {"sample": index + 2,
+                             "time_s": float(output["time_s"][index + 1])},
+    }
+    if switch_s is not None:
+        requested = float(cfg["transfer_alignment"]["duration_s"]) + float(switch_s)
+        indices = np.flatnonzero(output["command_code"] == 3)
+        if len(indices) == 0:
+            raise ValueError("pure SINS switch was not issued")
+        switched = int(indices[0])
+        actual = float(output["time_s"][switched])
+        if actual + 1e-8 < requested or actual - requested > 1 / cfg["sampling"]["imu_hz"] + 1e-8:
+            raise ValueError("pure SINS switch occurred at the wrong sample")
+        if output["phase"][switched] != "sins":
+            raise ValueError("pure SINS mode did not respond to the switch")
+        result["pure_sins_start"] = {"requested_global_s": requested,
+                                     "requested_navigation_s": float(switch_s),
+                                     "sample": switched + 1, "time_s": actual}
+    (run_dir / "phase_transitions.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _capability_matrix(cfg: dict[str, Any], ballistic_imu: np.ndarray) -> dict[str, Any]:
@@ -205,10 +359,14 @@ def _plot_transfer_estimates(trials: list[Path], output: Path, title: str) -> No
 
 def run_study(config_path: str | Path, quick_runs: int | None = None) -> Path:
     cfg, source = load_study_config(config_path)
+    if quick_runs is not None and (isinstance(quick_runs, bool) or quick_runs <= 0):
+        raise ValueError("--runs must be a positive integer")
     root = _run_root(cfg)
-    root.mkdir(parents=True)
+    root.mkdir(parents=True, exist_ok=False)
     (root / "study_config.yaml").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
-    count = int(quick_runs or cfg["study"].get("quick_runs") or cfg["study"]["monte_carlo_runs"])
+    count = int(quick_runs if quick_runs is not None else
+                (cfg["study"]["quick_runs"] if cfg["study"].get("quick_runs") is not None
+                 else cfg["study"]["monte_carlo_runs"]))
     base_seed = int(cfg["study"]["base_seed"])
     complete = generate_study_truths(cfg, root)
     driver = build_driver()
@@ -241,7 +399,6 @@ def run_study(config_path: str | Path, quick_runs: int | None = None) -> Path:
             "use_inertial": True, "random_delay": True, "flexure": True
         },
     }
-    ta_terminal: dict[int, np.ndarray] = {}
     for case_name, options in mc_cases.items():
         case_errors, trial_paths = [], []
         for index in range(count):
@@ -252,67 +409,78 @@ def run_study(config_path: str | Path, quick_runs: int | None = None) -> Path:
                 driver, "transfer")
             case_errors.append(errors)
             trial_paths.append(trial_dir)
-            if case_name == "random_delay_dynamic_flexure":
-                ta_terminal[seed] = errors[-1, 1:].copy()
         case_dir = root / "transfer_alignment" / case_name
-        plot_nine_panel(case_errors, case_dir / "all_20_trials_9panel.png", case_name)
+        plot_nine_panel(case_errors, case_dir / "all_trials_9panel.png", case_name)
         _plot_transfer_estimates(trial_paths, case_dir / "mounting_estimates.png", case_name)
         write_summary(case_dir, checkpoint_records(case_errors, [120.0]))
 
     full_imu, full_truth, boundary = complete["accel_decel_wing_rock"]
-    ideal_nav, truth_nav = full_imu[boundary:].copy(), full_truth[boundary:].copy()
-    phase_start = full_truth[boundary - 1, 9]
-    ideal_nav[:, 6] -= phase_start
-    truth_nav[:, 9] -= phase_start
-    capability = _capability_matrix(cfg, ideal_nav)
+    capability = _capability_matrix(cfg, full_imu[boundary:])
     (root / "capability_matrix.json").write_text(
         json.dumps(capability, ensure_ascii=False, indent=2), encoding="utf-8")
-    zero_nav = generate_inputs(ideal_nav, truth_nav, cfg, base_seed, "zero", use_inertial=False)
+    zero_nav = generate_inputs(full_imu, full_truth, cfg, base_seed, "zero", use_inertial=False)
     zero_dir, _ = _execute_run(cfg, root, "navigation/zero_integrated", zero_nav, driver,
-                               "navigation")
+                               "continuous")
     plot_complete_run(zero_dir, "Navigation - zero-error integrated")
-    fixed_nav = generate_inputs(ideal_nav, truth_nav, cfg, base_seed, "fixed", use_inertial=True,
+    fixed_nav = generate_inputs(full_imu, full_truth, cfg, base_seed, "fixed", use_inertial=True,
                                 fixed_delay=True)
     for switch in [None, *cfg["ballistic"]["pure_sins_switches_s"]]:
         label = "fixed_integrated" if switch is None else f"fixed_switch_{int(switch)}s"
         run_dir, _ = _execute_run(cfg, root, f"navigation/{label}", fixed_nav, driver,
-                                  "navigation", switch)
+                                  "continuous", switch)
         plot_complete_run(run_dir, f"Navigation - {label}")
 
-    for switch in cfg["ballistic"]["pure_sins_switches_s"]:
-        trials = []
-        for index in range(count):
-            seed = base_seed + index
-            generated = generate_inputs(ideal_nav, truth_nav, cfg, seed, "random",
-                                        use_inertial=True, gnss_errors=True)
+    random_trials: dict[float, list[np.ndarray]] = {
+        float(switch): [] for switch in cfg["ballistic"]["pure_sins_switches_s"]
+    }
+    for index in range(count):
+        seed = base_seed + index
+        generated = generate_inputs(full_imu, full_truth, cfg, seed, "random",
+                                    use_inertial=True, gnss_errors=True,
+                                    random_delay=True, flexure=True)
+        for switch in cfg["ballistic"]["pure_sins_switches_s"]:
             _, errors = _execute_run(
                 cfg, root, f"navigation/switch_{int(switch)}s/trial_{index + 1:02d}", generated,
-                driver, "navigation", float(switch), ta_terminal[seed])
-            trials.append(errors)
+                driver, "continuous", float(switch))
+            random_trials[float(switch)].append(errors)
+    alignment_duration = float(cfg["transfer_alignment"]["duration_s"])
+    end_time = alignment_duration + float(cfg["ballistic"]["duration_s"])
+    for switch, trials in random_trials.items():
         case_dir = root / "navigation" / f"switch_{int(switch)}s"
-        plot_nine_panel(trials, case_dir / "all_20_trials_9panel.png",
-                        f"Integrated to {switch:g} s, then pure SINS")
-        write_summary(case_dir, checkpoint_records(trials, [float(switch), 350.0]))
+        plot_nine_panel(trials, case_dir / "all_trials_9panel.png",
+                        f"Integrated to {switch:g} s after physical navigation start")
+        write_summary(case_dir, checkpoint_records(trials, [alignment_duration + switch, end_time]))
 
-    _write_matrix(root, count, base_seed)
+    _write_matrix(root, cfg, count, base_seed)
     from .study_report import create_report
 
     create_report(root, cfg, count)
     return root
 
 
-def _write_matrix(root: Path, count: int, base_seed: int) -> None:
+def _write_matrix(root: Path, cfg: dict[str, Any], count: int, base_seed: int) -> None:
     matrix = {
-        "observability": {"maneuvers": 4, "deterministic_runs": 4},
+        "observability": {"maneuvers": list(cfg["transfer_alignment"]["maneuvers"]),
+                          "deterministic_runs": len(cfg["transfer_alignment"]["maneuvers"])},
         "transfer_alignment": {
             "single_runs": ["zero", "fixed"],
-            "monte_carlo_conditions": 5, "runs_per_condition": count,
+            "monte_carlo_conditions": ["inertial_errors", "random_delay",
+                                       "fixed_35ms_delay", "dynamic_flexure",
+                                       "random_delay_dynamic_flexure"],
+            "runs_per_condition": count,
+            "execution": "alignment-only diagnostics",
         },
         "navigation": {
             "zero_integrated_runs": 1, "fixed_runs": 5,
-            "monte_carlo_switches_s": [100, 200, 250, 300], "runs_per_switch": count,
+            "monte_carlo_switches_s": list(cfg["ballistic"]["pure_sins_switches_s"]),
+            "runs_per_switch": count,
+            "execution": "one initialized algorithm instance per complete trial",
+            "random_input": "inertial, master, random delay, flexure, GNSS errors",
         },
         "base_seed": base_seed, "seed_rule": "base_seed + zero_based_trial_index",
+        "physical_navigation_start_s": float(cfg["transfer_alignment"]["duration_s"]),
+        "navigation_end_global_s": (float(cfg["transfer_alignment"]["duration_s"])
+                                    + float(cfg["ballistic"]["duration_s"])),
     }
     (root / "simulation_matrix.json").write_text(
         json.dumps(matrix, ensure_ascii=False, indent=2), encoding="utf-8")

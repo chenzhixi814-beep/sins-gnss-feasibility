@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+
+import yaml
 
 from .config import load_config
 from .injection import verify_injection
 from .pipeline import algorithm_hashes, build_driver, monte_carlo, run_once
 from .study import _run_root, load_study_config, run_study
+from .study_report import create_report
 from .truth_inspection import generate_study_truths
 
 
@@ -26,10 +30,18 @@ def main() -> None:
     truth.add_argument("config")
     injection = sub.add_parser("verify-injection", help="verify one continuous zero-error injection")
     injection.add_argument("config")
+    report = sub.add_parser("report", help="rebuild a completed study report without rerunning trials")
+    report.add_argument("run_dir")
     sub.add_parser("hash-algorithm", help="print current algorithm source hashes")
     args = parser.parse_args()
     if args.command == "build": print(build_driver()); return
     if args.command == "hash-algorithm": print(json.dumps(algorithm_hashes(), indent=2)); return
+    if args.command == "report":
+        root = Path(args.run_dir).resolve()
+        cfg = yaml.safe_load((root / "study_config.yaml").read_text(encoding="utf-8"))
+        matrix = json.loads((root / "simulation_matrix.json").read_text(encoding="utf-8"))
+        print(create_report(root, cfg, int(matrix["navigation"]["runs_per_switch"])))
+        return
     if args.command == "verify-injection":
         print(verify_injection(args.config))
         return

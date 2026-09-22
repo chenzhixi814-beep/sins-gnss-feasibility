@@ -195,6 +195,8 @@ int run(const std::string& config_path) {
     const auto post_alignment = static_cast<NAVI_PHASE_COMMAND>(scalar<int>(cfg, "post_alignment_phase"));
     const bool require_alignment_end = cfg.count("require_alignment_end")
         && scalar<int>(cfg, "require_alignment_end") != 0;
+    const bool require_health_columns = cfg.count("require_health_columns")
+        && scalar<int>(cfg, "require_health_columns") != 0;
     if (require_alignment_end && post_alignment != INAV_FOU)
         throw std::runtime_error("verification requires integrated navigation after alignment");
     const auto schedule = phase_schedule(scalar<std::string>(cfg, "phase_schedule"));
@@ -214,10 +216,37 @@ int run(const std::string& config_path) {
     std::uint64_t sample = 0;
     std::uint64_t alignment_end_sample = 0;
     std::uint64_t integrated_sample = 0;
+    double previous_time_s = -1.0;
     while (read_row(imu, imu_row, 7) && read_row(truth, truth_row, 10)
-           && read_row(gnss, gnss_row, 7) && read_row(master, master_row, 10)) {
+           && read_row(gnss, gnss_row, require_health_columns ? 14 : 7)
+           && read_row(master, master_row, 10)) {
         ++sample;
         const double time_s = imu_row[6];
+        if (!std::isfinite(time_s) || !std::isfinite(truth_row[9])
+            || !std::isfinite(gnss_row[6]) || !std::isfinite(master_row[9])
+            || std::abs(time_s - truth_row[9]) > 1e-8
+            || std::abs(time_s - gnss_row[6]) > 1e-8
+            || std::abs(time_s - master_row[9]) > 1e-8)
+            throw std::runtime_error("input streams have misaligned or invalid timestamps");
+        if (sample > 1 && time_s <= previous_time_s)
+            throw std::runtime_error("input timestamps must be strictly increasing");
+        previous_time_s = time_s;
+        for (const double value : imu_row) {
+            if (!std::isfinite(value)) throw std::runtime_error("non-finite IMU input");
+        }
+        for (const double value : gnss_row) {
+            if (!std::isfinite(value)) throw std::runtime_error("non-finite GNSS input");
+        }
+        for (const double value : master_row) {
+            if (!std::isfinite(value)) throw std::runtime_error("non-finite master input");
+        }
+        if (schedule_index < schedule.size() && time_s >= schedule[schedule_index].first
+            && alignment_end_sample == 0)
+            throw std::runtime_error("scheduled navigation switch precedes alignment completion");
+        while (schedule_index < schedule.size() && time_s >= schedule[schedule_index].first) {
+            input.phase_command = schedule[schedule_index].second;
+            ++schedule_index;
+        }
         const double scale = imu_is_increment ? params.Freq_IMU : 1.0;
         for (int axis = 0; axis < 3; ++axis) {
             input.Imu.OmgXYZ[axis] = imu_row[axis] * scale;
@@ -247,10 +276,6 @@ int run(const std::string& config_path) {
             input.phase_command = post_alignment;
         }
         if (phase == INAV_ING && integrated_sample == 0) integrated_sample = sample;
-        while (schedule_index < schedule.size() && time_s >= schedule[schedule_index].first) {
-            input.phase_command = schedule[schedule_index].second;
-            ++schedule_index;
-        }
         output << time_s << '\t' << internal.SINSdata.Att[0] << '\t' << internal.SINSdata.Att[1]
                << '\t' << internal.SINSdata.Att[2] << '\t' << internal.SINSdata.Venu[0]
                << '\t' << internal.SINSdata.Venu[1] << '\t' << internal.SINSdata.Venu[2]

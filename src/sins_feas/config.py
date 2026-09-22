@@ -22,6 +22,8 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         cfg = yaml.safe_load(stream)
     if not isinstance(cfg, dict):
         raise TypeError("configuration root must be a mapping")
+    if "study" in cfg and "experiment" not in cfg:
+        raise ValueError("study configuration requires 'sins-feas study', not run/zero/monte-carlo")
     cfg = copy.deepcopy(cfg)
     cfg["_source"] = str(source)
     cfg["_base"] = str(source.parent)

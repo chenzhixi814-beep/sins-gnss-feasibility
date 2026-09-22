@@ -19,8 +19,25 @@ R2D = 180.0 / np.pi
 def navigation_errors(navigation_path: Path, truth_path: Path, output_path: Path) -> np.ndarray:
     nav = np.genfromtxt(navigation_path, delimiter="\t", names=True, encoding="utf-8")
     truth = np.genfromtxt(truth_path, delimiter="\t", names=True)
-    count = min(len(nav), len(truth))
-    nav, truth = nav[:count], truth[:count]
+    nav, truth = np.atleast_1d(nav), np.atleast_1d(truth)
+    if len(nav) != len(truth) or not len(nav):
+        raise ValueError("navigation and truth must have equal, nonzero sample counts")
+    nav_time = np.asarray(nav["time_s"], dtype=float)
+    truth_time = np.asarray(truth["time_s"], dtype=float)
+    if not np.all(np.isfinite(nav_time)) or not np.all(np.isfinite(truth_time)):
+        raise ValueError("navigation and truth timestamps must be finite")
+    if np.any(np.diff(nav_time) <= 0) or np.any(np.diff(truth_time) <= 0):
+        raise ValueError("navigation and truth timestamps must be strictly increasing")
+    if not np.allclose(nav_time, truth_time, rtol=0, atol=1e-8):
+        raise ValueError("navigation and truth timestamps do not match sample by sample")
+    for table, columns, label in (
+        (nav, ("pitch_rad", "roll_rad", "yaw_rad", "ve", "vn", "vu", "lat_rad",
+               "lon_rad", "alt_m"), "navigation"),
+        (truth, ("pitch_rad", "roll_rad", "yaw_rad", "ve", "vn", "vu", "lat_rad",
+                 "lon_rad", "alt_m"), "truth"),
+    ):
+        if not all(np.all(np.isfinite(table[name])) for name in columns):
+            raise ValueError(f"{label} contains non-finite AVP values")
     attitude = np.column_stack([nav[name] for name in ("pitch_rad", "roll_rad", "yaw_rad")])
     truth_attitude = np.column_stack([truth[name] for name in ("pitch_rad", "roll_rad", "yaw_rad")])
     attitude_error = (attitude - truth_attitude + np.pi) % (2 * np.pi) - np.pi
@@ -43,8 +60,23 @@ def checkpoint_records(errors: list[np.ndarray], checkpoints: list[float]) -> li
     names = ["att_pitch_arcmin", "att_roll_arcmin", "att_yaw_arcmin", "vel_e_mps",
              "vel_n_mps", "vel_u_mps", "pos_e_m", "pos_n_m", "pos_u_m"]
     records: list[dict[str, Any]] = []
+    if not errors:
+        raise ValueError("checkpoint statistics require at least one trial")
     for checkpoint in checkpoints:
-        samples = np.array([trial[np.argmin(np.abs(trial[:, 0] - checkpoint)), 1:] for trial in errors])
+        rows = []
+        for trial in errors:
+            if len(trial) == 0 or not np.all(np.isfinite(trial)):
+                raise ValueError("checkpoint statistics require finite, nonempty trials")
+            if not trial[0, 0] <= checkpoint <= trial[-1, 0]:
+                raise ValueError(f"checkpoint {checkpoint:g} s is outside a trial")
+            spacing = np.diff(trial[:, 0])
+            if np.any(spacing <= 0):
+                raise ValueError("trial timestamps must be strictly increasing")
+            index = int(np.argmin(np.abs(trial[:, 0] - checkpoint)))
+            if abs(trial[index, 0] - checkpoint) > (np.min(spacing) / 2 + 1e-8):
+                raise ValueError(f"checkpoint {checkpoint:g} s does not map to a sample")
+            rows.append(trial[index, 1:])
+        samples = np.asarray(rows)
         for component, values in zip(names, samples.T, strict=True):
             absolute = np.abs(values)
             records.append({

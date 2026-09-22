@@ -143,6 +143,13 @@ def test_four_complete_truths_and_boundary(tmp_path, cfg):
             assert len(table) == len(truth)
             assert len(table.dtype.names) == width
         notebook = json.loads((folder / "inspect_truth.ipynb").read_text())
+        notebook_source = "\n".join(
+            "".join(cell["source"]) for cell in notebook["cells"]
+        )
+        assert "omg_" in notebook_source
+        assert "acc_" in notebook_source
+        assert "np.degrees(values * imu_hz)" in notebook_source
+        assert "values * imu_hz" in notebook_source
         for cell in notebook["cells"]:
             if cell["cell_type"] == "code":
                 compile("".join(cell["source"]), "inspect_truth.ipynb", "exec")
