@@ -212,7 +212,8 @@ int run(const std::string& config_path) {
     std::vector<std::vector<double>> gnss_queue, master_queue;
     std::vector<double> imu_row, truth_row, gnss_row, master_row;
     output << "time_s\tpitch_rad\troll_rad\tyaw_rad\tve\tvn\tvu\tlat_rad\tlon_rad\talt_m"
-              "\tphase\tphase_code\terror_code\tcounter_sins\tcounter_kal\tcommand_code";
+              "\tphase\tphase_code\terror_code\tcounter_sins\tcounter_kal\tcommand_code"
+              "\tinseb_x\tinseb_y\tinseb_z\tinsdb_x\tinsdb_y\tinsdb_z";
     for (int index = 0; index < 15; ++index) output << "\tstate_" << index;
     for (int index = 0; index < 15; ++index) output << "\tcovariance_" << index;
     output << '\n';
@@ -321,6 +322,8 @@ int run(const std::string& config_path) {
                << static_cast<int>(phase) << '\t' << static_cast<int>(nav_output.Error_Code)
                << '\t' << nav_output.Counter_sins << '\t' << nav_output.Counter_kal
                << '\t' << static_cast<int>(command);
+        for (double value : internal.SINSdata.Inseb) output << '\t' << value;
+        for (double value : internal.SINSdata.Insdb) output << '\t' << value;
         const bool transfer = phase == ALIGNMENT_ING || phase == ALIGNMENT_END;
         for (int index = 0; index < 15; ++index) {
             output << '\t' << (transfer ? internal.trans_align.Xk[index]

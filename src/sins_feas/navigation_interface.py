@@ -22,6 +22,7 @@ from .config import ENUMS, enum_value
 from .pipeline import PROJECT_ROOT, algorithm_hashes, build_driver
 from .study_model import GeneratedInputs, generate_inputs, save_inputs
 from .trajectory import RE, simulate_trajectory
+from .truth_certification import certify_trajectory
 from .truth_inspection import save_complete_truth
 
 VERSION = "navigation-interface-v2"
@@ -346,6 +347,8 @@ def _analyse(case: dict[str, Any], directory: Path, hz: int) -> dict[str, Any]:
         "imu_updates": int(trace["imu_data_flag"].sum()),
         "gnss_updates": int(trace["gnss_update_flag"].sum()),
         "master_updates": int(trace["master_update_flag"].sum()),
+        "Inseb_rad_s": [float(nav[f"inseb_{axis}"][end]) for axis in "xyz"],
+        "Insdb_m_s2": [float(nav[f"insdb_{axis}"][end]) for axis in "xyz"],
     }
     _dump(directory / "analysis/alignment_endpoint.json", endpoint)
     att = np.column_stack([nav[x][start:] for x in ("pitch_rad", "roll_rad", "yaw_rad")])
@@ -357,6 +360,25 @@ def _analyse(case: dict[str, Any], directory: Path, hz: int) -> dict[str, Any]:
     pos[:, 1] = (nav["lat_rad"][start:] - truth_values[start:, 6]) * RE
     pos[:, 2] = nav["alt_m"][start:] - truth_values[start:, 8]
     error_columns = np.column_stack((np.degrees(att) * 60, vel, pos))
+    elapsed = np.asarray(nav["time_s"][start:], dtype=float)
+    attitude_slopes = [
+        float(np.polyfit(elapsed, values, 1)[0]) if len(elapsed) > 1 else 0.0
+        for values in att.T
+    ]
+    compensation = {
+        "alignment_endpoint_Inseb_rad_s": endpoint["Inseb_rad_s"],
+        "alignment_endpoint_Insdb_m_s2": endpoint["Insdb_m_s2"],
+        "post_alignment_attitude_error_slope_rad_s": attitude_slopes,
+        "negative_Inseb_rad_s": (-np.asarray(endpoint["Inseb_rad_s"])).tolist(),
+        "slope_minus_negative_Inseb_rad_s": (
+            np.asarray(attitude_slopes) + np.asarray(endpoint["Inseb_rad_s"])
+        ).tolist(),
+        "interpretation": (
+            "The comparison is diagnostic only: body-frame bias feedback, Earth rotation and "
+            "navigation-frame coupling prevent a component-wise identity in general."
+        ),
+    }
+    _dump(directory / "analysis/internal_compensation.json", compensation)
     with (directory / "analysis/navigation_errors.tsv").open(
         "w", newline="", encoding="utf-8"
     ) as stream:
@@ -705,10 +727,51 @@ def verify_navigation_interface(config_path: str | Path) -> Path:
     )
     _readmes(root, matrix)
     truths = {}
+    certifications = {}
+    static_config = {
+        "sampling": cfg["sampling"],
+        "trajectory": {
+            "initial": {
+                "attitude_deg": [0, 0, 0],
+                "velocity_enu_mps": [0, 0, 0],
+                "latitude_deg": cfg["site"]["latitude_deg"],
+                "longitude_deg": cfg["site"]["longitude_deg"],
+                "altitude_m": cfg["site"]["altitude_m"],
+            },
+            "segments": [{"type": "uniform", "duration_s": 300}],
+        },
+    }
+    certifications["static_300s"] = certify_trajectory(static_config)
+    if not certifications["static_300s"]["passed"]:
+        raise RuntimeError(
+            f"300 s static truth certification failed: {certifications['static_300s']}"
+        )
     for kind in ALIGNMENTS:
+        spec = cfg["trajectories"][kind]
+        certification_config = {
+            "sampling": cfg["sampling"],
+            "trajectory": {
+                "initial": {
+                    "attitude_deg": [0, 0, 0],
+                    "velocity_enu_mps": spec["initial_velocity_enu_mps"],
+                    "latitude_deg": cfg["site"]["latitude_deg"],
+                    "longitude_deg": cfg["site"]["longitude_deg"],
+                    "altitude_m": cfg["site"]["altitude_m"],
+                },
+                "segments": [
+                    *spec["alignment_segments"],
+                    *cfg["trajectories"]["navigation"]["segments"],
+                ],
+            },
+        }
+        certification = certify_trajectory(certification_config)
+        certifications[kind] = certification
+        if not certification["passed"]:
+            raise RuntimeError(f"{kind} truth certification failed: {certification}")
         imu, avp, boundary = _truth(cfg, kind)
         directory = root / "truth" / kind
         save_complete_truth(directory, cfg, kind, imu, avp, boundary)
+        _dump(directory / "formula_certification.json", certification)
         metadata_path = directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         metadata.update(
@@ -747,6 +810,35 @@ def verify_navigation_interface(config_path: str | Path) -> Path:
             encoding="utf-8",
         )
         truths[kind] = (imu, avp)
+    _dump(
+        root / "truth_certification.json",
+        {"passed": all(item["passed"] for item in certifications.values()),
+         "trajectories": certifications},
+    )
+    _dump(
+        root / "model_difference_budget.json",
+        {
+            "scope": "theoretical model inventory; not a fitted correction",
+            "psins_truth": {
+                "ellipsoid": {"Re_m": 6378137.0, "flattening": 1 / 298.257222101},
+                "earth_rate_rad_s": 7.292115e-5,
+                "gravity": "PSINS earth.m latitude/height formula",
+                "coning": "previous-sample 1/12 inverse compensation",
+                "sculling": "current angular increment 1/2 inverse compensation",
+            },
+            "cpp_navigation": {
+                "source": "cpp/navi_algorithm.cpp (unaltered)",
+                "differences_must_be_interpreted_with": [
+                    "Earth and gravity constants/formulas", "mechanization update ordering",
+                    "coning/sculling approximation", "alignment-estimated Inseb/Insdb",
+                ],
+            },
+            "cumulative_bound_method": (
+                "Integrate the per-sample model acceleration/rate difference over the actual "
+                "case duration; internal_compensation.json separately exposes sustained slopes."
+            ),
+        },
+    )
     driver = build_driver()
     endpoints = []
     started = datetime.now(UTC)
@@ -873,6 +965,35 @@ def verify_navigation_interface(config_path: str | Path) -> Path:
                     row["sample"] + 1,
                 )
             )
+    all_external_slopes = []
+    for case in matrix:
+        if case["alignment_mode"] == "all_external":
+            diagnostic = json.loads(
+                (root / "cases" / case["case_id"] / "analysis/internal_compensation.json")
+                .read_text(encoding="utf-8")
+            )
+            all_external_slopes.append(
+                {
+                    "case_id": case["case_id"],
+                    "slope_rad_s": diagnostic["post_alignment_attitude_error_slope_rad_s"],
+                }
+            )
+    slope_limit = 1e-8
+    unexplained = [
+        row for row in all_external_slopes if max(abs(value) for value in row["slope_rad_s"])
+        > slope_limit
+    ]
+    _dump(
+        root / "algorithm_health.json",
+        {
+            "passed": not unexplained,
+            "scope": "all_external zero-error sustained attitude-slope screen",
+            "slope_limit_rad_s": slope_limit,
+            "cases": all_external_slopes,
+            "unexplained_sustained_slope": unexplained,
+            "effect_on_interface_validation": "none; engineering accuracy is a separate conclusion",
+        },
+    )
     manual = {
         case["case_id"]: {
             "status": "pending",

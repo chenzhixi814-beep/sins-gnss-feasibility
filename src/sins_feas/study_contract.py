@@ -10,6 +10,7 @@ NAVIGATION_INTERFACE_FILES = [
     "manifest.json", "run.log", "phase_transitions.json", "input_mapping.json",
     "call_audit.json", "outputs/navigation.tsv", "outputs/call_trace.tsv",
     "analysis/alignment_endpoint.json", "analysis/navigation_errors.tsv",
+    "analysis/internal_compensation.json",
     "analysis/alignment_attitude_comparison.png", "analysis/attitude_errors.png",
     "analysis/velocity_errors.png", "analysis/position_errors.png",
     "analysis/avp_errors_9panel.png",

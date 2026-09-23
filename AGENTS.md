@@ -29,6 +29,10 @@ The visible history contains only the baseline import, so no established commit 
 
 ## Versioned Study Artifacts
 
+Before starting any new feasibility or evidence-producing task, read
+`docs/通用论证操作规范.md`. Its separation of truth, interface, algorithm-health,
+and engineering-accuracy conclusions is mandatory; its example matrices are not.
+
 Changes to study artifacts must update `docs/运行产物与文档规范.md`, the shared
 `study_contract.py` inventory, generators, and validation regression tests together.
 Never repair only one generated run. Preserve existing run directories; legacy

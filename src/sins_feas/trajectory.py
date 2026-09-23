@@ -18,11 +18,17 @@ D2R = np.pi / 180.0
 
 @dataclass
 class Segment:
+    """One PSINS ``wat`` row, with its descriptive source kind retained."""
+
     kind: str
     duration: float
-    rate_dps: float | list[float] = 0.0
-    acceleration: float | list[float] = 0.0
-    extra: float = 0.0
+    initial_speed: float
+    angular_rate: np.ndarray
+    acceleration: np.ndarray
+
+    @property
+    def wat(self) -> np.ndarray:
+        return np.r_[self.duration, self.initial_speed, self.angular_rate, self.acceleration]
 
 
 def _skew(v: np.ndarray) -> np.ndarray:
@@ -81,17 +87,38 @@ def earth(position: np.ndarray, velocity: np.ndarray) -> dict[str, Any]:
 
 
 def expand_segments(specs: list[dict[str, Any]], initial_speed: float) -> list[Segment]:
-    """Expand every PSINS trjsegment type into the seven basic segment types."""
+    """Expand PSINS ``trjsegment`` calls into literal eight-column ``wat`` rows."""
     result: list[Segment] = []
     speed = initial_speed
 
     def add(kind: str, duration: float, rate: Any = 0.0, acceleration: Any = 0.0) -> None:
         nonlocal speed
-        result.append(Segment(kind, float(duration), rate, acceleration))
-        if kind == "accelerate":
-            speed += float(duration) * float(acceleration)
-        elif kind == "deaccelerate":
-            speed -= float(duration) * float(acceleration)
+        if kind == "user":
+            wt = np.asarray(rate, dtype=float) * D2R
+            at = np.asarray(acceleration, dtype=float)
+        else:
+            rate_rad = float(rate) * D2R
+            accel = float(acceleration)
+            wt, at = np.zeros(3), np.zeros(3)
+            mapping = {
+                "headup": (0, 1), "headdown": (0, -1),
+                "rollleft": (1, -1), "rollright": (1, 1),
+                "turnleft": (2, 1), "turnright": (2, -1),
+            }
+            if kind in mapping:
+                axis, sign = mapping[kind]
+                wt[axis] = sign * rate_rad
+                centripetal = rate_rad * speed
+                if kind in {"headup", "headdown"}:
+                    at[2] = sign * centripetal
+                elif kind in {"turnleft", "turnright"}:
+                    at[0] = -sign * centripetal
+            elif kind == "accelerate":
+                at[1] = accel
+            elif kind == "deaccelerate":
+                at[1] = -accel
+        result.append(Segment(kind, float(duration), speed, wt, at))
+        speed += float(duration) * at[1]
 
     for raw in specs:
         kind = raw["type"].lower()
@@ -106,8 +133,9 @@ def expand_segments(specs: list[dict[str, Any]], initial_speed: float) -> list[S
             stop_accel = float(raw["deceleration_mps2"])
             stop_time = speed / stop_accel
             add("deaccelerate", stop_time, 0.0, stop_accel)
-            add("uniform", max(duration, stop_time) - stop_time)
+            # MATLAB explicitly overwrites seg.vel because floating arithmetic may leave residue.
             speed = 0.0
+            add("uniform", max(duration, stop_time) - stop_time)
         elif kind in {"coturnleft", "coturnright"}:
             bank_rate = np.degrees(np.arctan(float(rate) * D2R * speed / 9.8)) / extra
             first, last = (("rollleft", "rollright") if kind.endswith("left")
@@ -117,16 +145,24 @@ def expand_segments(specs: list[dict[str, Any]], initial_speed: float) -> list[S
             add(last, extra, bank_rate)
         elif kind == "8turn":
             turn_time = 360.0 / float(rate)
-            nested = [{"type": side, "duration_s": turn_time, "rate_dps": rate,
-                       "transition_s": extra} for side in ("coturnleft", "coturnright")]
-            result.extend(expand_segments(nested, speed))
+            for side in ("coturnleft", "coturnright"):
+                bank_rate = np.degrees(np.arctan(float(rate) * D2R * speed / 9.8)) / extra
+                first, last = (("rollleft", "rollright") if side.endswith("left")
+                               else ("rollright", "rollleft"))
+                add(first, extra, bank_rate)
+                add("turnleft" if side.endswith("left") else "turnright", turn_time, rate)
+                add(last, extra, bank_rate)
         elif kind == "sturn":
             r = float(rate)
             for side, angle in (("coturnright", 90), ("coturnleft", 180),
                                 ("coturnright", 90), ("coturnleft", 90),
                                 ("coturnright", 180), ("coturnleft", 90)):
-                result.extend(expand_segments([{"type": side, "duration_s": angle / r,
-                                                "rate_dps": r, "transition_s": extra}], speed))
+                bank_rate = np.degrees(np.arctan(r * D2R * speed / 9.8)) / extra
+                first, last = (("rollleft", "rollright") if side.endswith("left")
+                               else ("rollright", "rollleft"))
+                add(first, extra, bank_rate)
+                add("turnleft" if side.endswith("left") else "turnright", angle / r, r)
+                add(last, extra, bank_rate)
         elif kind in {"climb", "descent"}:
             first, last = (("headup", "headdown") if kind == "climb"
                            else ("headdown", "headup"))
@@ -138,26 +174,14 @@ def expand_segments(specs: list[dict[str, Any]], initial_speed: float) -> list[S
     return result
 
 
-def _segment_vectors(segment: Segment, speed: float) -> tuple[np.ndarray, np.ndarray]:
-    if segment.kind == "user":
-        return np.asarray(segment.rate_dps, float) * D2R, np.asarray(segment.acceleration, float)
-    rate, accel = float(segment.rate_dps) * D2R, float(segment.acceleration)
-    wt, at = np.zeros(3), np.zeros(3)
-    mapping = {"headup": (0, 1), "headdown": (0, -1), "rollleft": (1, -1),
-               "rollright": (1, 1), "turnleft": (2, 1), "turnright": (2, -1)}
-    if segment.kind in mapping:
-        axis, sign = mapping[segment.kind]
-        wt[axis] = sign * rate
-        centripetal = rate * speed
-        if segment.kind in {"headup", "headdown"}:
-            at[2] = sign * centripetal
-        elif segment.kind in {"turnleft", "turnright"}:
-            at[0] = -sign * centripetal
-    elif segment.kind == "accelerate":
-        at[1] = accel
-    elif segment.kind == "deaccelerate":
-        at[1] = -accel
-    return wt, at
+def normalize_attitude(attitude: np.ndarray) -> np.ndarray:
+    """Vectorized translation of PSINS ``iatt2c.m``."""
+    sine, cosine = np.sin(attitude), np.cos(attitude)
+    return np.column_stack((
+        np.arcsin(sine[:, 0]),
+        np.arctan2(cosine[:, 0] * sine[:, 1], cosine[:, 0] * cosine[:, 1]),
+        np.arctan2(cosine[:, 0] * sine[:, 2], cosine[:, 0] * cosine[:, 2]),
+    ))
 
 
 def simulate_trajectory(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -169,48 +193,53 @@ def simulate_trajectory(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray,
     vn = np.asarray(initial["velocity_enu_mps"], float)
     pos = np.array([np.radians(initial["latitude_deg"]), np.radians(initial["longitude_deg"]),
                     float(initial["altitude_m"])])
-    speed = float(np.linalg.norm(vn))
-    segments = expand_segments(trajectory["segments"], speed)
+    segments = expand_segments(trajectory["segments"], float(np.linalg.norm(vn)))
     imu_rows: list[np.ndarray] = []
     truth_rows: list[np.ndarray] = []
     segment_ids: list[int] = []
     cnb_prev = attitude_matrix(att).T
     wm_prev = np.zeros(3)
-    time_s = 0.0
+    sample = 0
+    eth = earth(pos, vn)
+    damping = 1.0 - np.exp(-dt / 5.0)
     for segment_id, segment in enumerate(segments, start=1):
-        wt, at = _segment_vectors(segment, speed)
+        wt, at = segment.angular_rate, segment.acceleration
+        uniform = not np.any(wt) and not np.any(at)
+        velocity_reference = attitude_matrix(att) @ np.array([0.0, segment.initial_speed, 0.0])
         count = round(segment.duration * hz)
         for _ in range(count):
-            eth0 = earth(pos, vn)
             c, s = np.cos(att), np.sin(att)
             cnt = np.array([[c[2], -c[0] * s[2], s[0] * s[2]],
                             [s[2], c[0] * c[2], -s[0] * c[2]], [0, s[0], c[0]]])
             old_vn = vn.copy()
             att = att + wt * dt
             cnb = attitude_matrix(att).T
-            an = cnt @ at
-            vn = vn + an * dt
+            if uniform:
+                na = max(np.linalg.norm(vn - velocity_reference) / dt, 0.1)
+                vn = vn - damping / na * (vn - velocity_reference)
+                an = (vn - old_vn) / dt
+            else:
+                an = cnt @ at
+                vn = vn + an * dt
             vn_mid = (old_vn + vn) / 2.0
-            dpos_half = np.array([vn_mid[1] / eth0["rmh"], vn_mid[0] / eth0["cl_rnh"],
+            dpos_half = np.array([vn_mid[1] / eth["rmh"], vn_mid[0] / eth["cl_rnh"],
                                   vn_mid[2]]) * dt / 2.0
-            eth_mid = earth(pos + dpos_half, vn_mid)
-            pos = pos + np.array([vn_mid[1] / eth_mid["rmh"],
-                                  vn_mid[0] / eth_mid["cl_rnh"], vn_mid[2]]) * dt
-            phim = _matrix_to_rotvec(cnb_prev @ cnb.T) + (cnb_prev + cnb.T) @ (eth_mid["wnin"] * dt / 2)
+            eth = earth(pos + dpos_half, vn_mid)
+            pos = pos + dpos_half * 2.0
+            phim = _matrix_to_rotvec(cnb_prev @ cnb.T) + (cnb_prev + cnb.T) @ (eth["wnin"] * dt / 2)
             wm = np.linalg.solve(np.eye(3) + _skew(wm_prev / 12.0), phim)
-            dvbm = cnb_prev @ (_rotvec_to_matrix(eth_mid["wnin"] * dt / 2)
-                               @ ((an - eth_mid["gcc"]) * dt))
+            dvbm = cnb_prev @ (_rotvec_to_matrix(eth["wnin"] * dt / 2)
+                               @ ((an - eth["gcc"]) * dt))
             vm = np.linalg.solve(np.eye(3) + _skew(wm / 2.0), dvbm)
-            time_s += dt
+            sample += 1
+            time_s = sample * dt
             imu_rows.append(np.r_[wm, vm, time_s])
             truth_rows.append(np.r_[att, vn, pos, time_s])
             segment_ids.append(segment_id)
             cnb_prev, wm_prev = cnb, wm
-        if segment.kind == "accelerate":
-            speed += segment.duration * float(segment.acceleration)
-        elif segment.kind == "deaccelerate":
-            speed -= segment.duration * float(segment.acceleration)
-    return np.asarray(imu_rows), np.asarray(truth_rows), np.asarray(segment_ids, dtype=int)
+    truth = np.asarray(truth_rows)
+    truth[:, :3] = normalize_attitude(truth[:, :3])
+    return np.asarray(imu_rows), truth, np.asarray(segment_ids, dtype=int)
 
 
 def inject_errors(imu: np.ndarray, truth: np.ndarray, config: dict[str, Any], seed: int
