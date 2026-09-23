@@ -15,6 +15,11 @@ from .trajectory import RE
 
 R2D = 180.0 / np.pi
 
+# The driver writes a few ``waiting_master`` samples before it has received the
+# data needed to initialise the navigation state.  They are useful diagnostic
+# evidence, but an AVP error against truth is not meaningful at that point.
+_INITIALIZED_ERROR_PHASES = ("alignment", "alignment_end", "integrated", "sins")
+
 
 def navigation_errors(navigation_path: Path, truth_path: Path, output_path: Path) -> np.ndarray:
     nav = np.genfromtxt(navigation_path, delimiter="\t", names=True, encoding="utf-8")
@@ -54,6 +59,31 @@ def navigation_errors(navigation_path: Path, truth_path: Path, output_path: Path
                       "vel_e_mps\tvel_n_mps\tvel_u_mps\tpos_e_m\tpos_n_m\tpos_u_m",
                comments="")
     return result
+
+
+def initialized_error_history(run_dir: Path, errors: np.ndarray) -> np.ndarray:
+    """Return error samples produced after the navigation state is initialised.
+
+    ``errors.tsv`` intentionally retains every driver output row.  This helper
+    is solely for figures, and validates the phase record before removing the
+    pre-initialisation rows.
+    """
+    navigation = np.atleast_1d(np.genfromtxt(
+        run_dir / "outputs" / "navigation.tsv", delimiter="\t", names=True,
+        dtype=None, encoding="utf-8",
+    ))
+    errors = np.atleast_1d(errors)
+    if len(navigation) != len(errors) or not len(errors):
+        raise ValueError("navigation phases and error history must have equal, nonzero sample counts")
+    error_time = (np.asarray(errors["time_s"], dtype=float) if errors.dtype.names
+                  else np.asarray(errors[:, 0], dtype=float))
+    if not np.allclose(np.asarray(navigation["time_s"], dtype=float), error_time,
+                       rtol=0, atol=1e-8):
+        raise ValueError("navigation phases and error history timestamps do not match")
+    valid = np.isin(navigation["phase"], _INITIALIZED_ERROR_PHASES)
+    if not np.any(valid):
+        raise ValueError("navigation output contains no initialized error samples")
+    return errors[valid]
 
 
 def checkpoint_records(errors: list[np.ndarray], checkpoints: list[float]) -> list[dict[str, Any]]:
@@ -116,7 +146,7 @@ def plot_nine_panel(trials: list[np.ndarray], output: Path, title: str) -> None:
             axis.grid(alpha=0.22)
             if row == 2:
                 axis.set_xlabel("Time (s)")
-    figure.suptitle(title, fontsize=16)
+    figure.suptitle(f"{title}\nPre-initialization samples omitted", fontsize=16)
     figure.savefig(output, dpi=240)
     plt.close(figure)
 
@@ -127,6 +157,7 @@ def plot_complete_run(run_dir: Path, title: str) -> None:
     imu = np.genfromtxt(inputs / "input_imu.tsv", delimiter="\t", names=True)
     gnss = np.genfromtxt(inputs / "input_gnss.tsv", delimiter="\t", names=True)
     errors = np.genfromtxt(run_dir / "errors.tsv", delimiter="\t", names=True)
+    errors = initialized_error_history(run_dir, errors)
     figure, axes = plt.subplots(5, 3, figsize=(15, 17), constrained_layout=True)
     groups = [
         (truth["time_s"], [truth[name] * R2D for name in ("pitch_rad", "roll_rad", "yaw_rad")],
@@ -145,7 +176,7 @@ def plot_complete_run(run_dir: Path, title: str) -> None:
             axes[row, column].plot(time_s, values, linewidth=0.7)
             axes[row, column].set(title=f"{heading}: {name}", xlabel="Time (s)")
             axes[row, column].grid(alpha=0.22)
-    figure.suptitle(title, fontsize=16)
+    figure.suptitle(f"{title}\nRepresentative errors omit pre-initialization samples", fontsize=16)
     figure.savefig(run_dir / "all_inputs_outputs_errors.png", dpi=220)
     plt.close(figure)
 

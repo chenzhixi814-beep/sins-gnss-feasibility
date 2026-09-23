@@ -155,6 +155,8 @@ int run(const std::string& config_path) {
     std::ifstream gnss(scalar<std::string>(cfg, "gnss_path"));
     std::ifstream master(scalar<std::string>(cfg, "master_path"));
     std::ofstream output(scalar<std::string>(cfg, "output_path"));
+    std::ofstream trace;
+    if (cfg.count("call_trace_path")) trace.open(scalar<std::string>(cfg, "call_trace_path"));
     if (!imu || !truth || !gnss || !master || !output)
         throw std::runtime_error("failed to open one or more input/output files");
 
@@ -197,8 +199,10 @@ int run(const std::string& config_path) {
         && scalar<int>(cfg, "require_alignment_end") != 0;
     const bool require_health_columns = cfg.count("require_health_columns")
         && scalar<int>(cfg, "require_health_columns") != 0;
-    if (require_alignment_end && post_alignment != INAV_FOU)
-        throw std::runtime_error("verification requires integrated navigation after alignment");
+    const bool require_post_response_next = !cfg.count("require_post_response_next")
+        || scalar<int>(cfg, "require_post_response_next") != 0;
+    if (require_alignment_end && post_alignment != INAV_FOU && post_alignment != SINS_THR)
+        throw std::runtime_error("verification requires SINS or integrated navigation after alignment");
     const auto schedule = phase_schedule(scalar<std::string>(cfg, "phase_schedule"));
     std::size_t schedule_index = 0;
     const unsigned gnss_period = params.Freq_IMU / params.Freq_meaupdate;
@@ -213,9 +217,20 @@ int run(const std::string& config_path) {
     for (int index = 0; index < 15; ++index) output << "\tcovariance_" << index;
     output << '\n';
     output << std::setprecision(15);
+    if (trace) {
+        trace << "sample\ttime_s\tcommand_code\timu_data_flag"
+                 "\timu_omg_x\timu_omg_y\timu_omg_z\timu_acc_x\timu_acc_y\timu_acc_z"
+                 "\tgnss_update_flag\tgnss_pos_x\tgnss_pos_y\tgnss_pos_z"
+                 "\tgnss_vel_x\tgnss_vel_y\tgnss_vel_z\tmaster_update_flag"
+                 "\tmaster_pitch\tmaster_roll\tmaster_yaw\tmaster_ve\tmaster_vn\tmaster_vu"
+                 "\tmaster_lat\tmaster_lon\tmaster_alt"
+                 "\tavp0_pitch\tavp0_roll\tavp0_yaw\tavp0_ve\tavp0_vn\tavp0_vu"
+                 "\tavp0_lat\tavp0_lon\tavp0_alt\tphase_response\terror_code\n";
+        trace << std::setprecision(15);
+    }
     std::uint64_t sample = 0;
     std::uint64_t alignment_end_sample = 0;
-    std::uint64_t integrated_sample = 0;
+    std::uint64_t navigation_sample = 0;
     double previous_time_s = -1.0;
     while (read_row(imu, imu_row, 7) && read_row(truth, truth_row, 10)
            && read_row(gnss, gnss_row, require_health_columns ? 14 : 7)
@@ -270,12 +285,34 @@ int run(const std::string& config_path) {
             input.master.data_update_flg = 1;
         }
         const auto command = input.phase_command;
+        const auto gnss_update_flag = input.Gnss.Data_flg;
+        const auto master_update_flag = input.master.data_update_flg;
         const NAVI_PHASE_RESPONSE phase = main_navigation(&input, &nav_output, &internal);
+        if (trace) {
+            trace << sample << '\t' << time_s << '\t' << static_cast<int>(command) << '\t'
+                  << static_cast<int>(input.Imu.Data_flg);
+            for (double value : input.Imu.OmgXYZ) trace << '\t' << value;
+            for (double value : input.Imu.AccXYZ) trace << '\t' << value;
+            trace << '\t' << static_cast<int>(gnss_update_flag);
+            for (double value : input.Gnss.Gps_Pos) trace << '\t' << value;
+            for (double value : input.Gnss.Gps_Vel) trace << '\t' << value;
+            trace << '\t' << static_cast<int>(master_update_flag);
+            for (double value : input.master.att_enu2rfu_312) trace << '\t' << value;
+            for (double value : input.master.Venu) trace << '\t' << value;
+            trace << '\t' << input.master.lat << '\t' << input.master.lon << '\t'
+                  << input.master.alt;
+            for (double value : input.Avp0) trace << '\t' << value;
+            trace << '\t' << phase_name(phase) << '\t'
+                  << static_cast<int>(nav_output.Error_Code) << '\n';
+        }
         if (phase == ALIGNMENT_END && alignment_end_sample == 0) {
             alignment_end_sample = sample;
             input.phase_command = post_alignment;
         }
-        if (phase == INAV_ING && integrated_sample == 0) integrated_sample = sample;
+        const bool expected_navigation =
+            (post_alignment == INAV_FOU && phase == INAV_ING)
+            || (post_alignment == SINS_THR && phase == SINS_ING);
+        if (expected_navigation && navigation_sample == 0) navigation_sample = sample;
         output << time_s << '\t' << internal.SINSdata.Att[0] << '\t' << internal.SINSdata.Att[1]
                << '\t' << internal.SINSdata.Att[2] << '\t' << internal.SINSdata.Venu[0]
                << '\t' << internal.SINSdata.Venu[1] << '\t' << internal.SINSdata.Venu[2]
@@ -300,8 +337,8 @@ int run(const std::string& config_path) {
         throw std::runtime_error("input ended before the expected sample count");
     if (require_alignment_end) {
         if (alignment_end_sample == 0) throw std::runtime_error("ALIGNMENT_END was not returned");
-        if (integrated_sample != alignment_end_sample + 1)
-            throw std::runtime_error("integrated navigation did not begin on the next sample");
+        if (require_post_response_next && navigation_sample != alignment_end_sample + 1)
+            throw std::runtime_error("navigation did not begin on the next sample");
     }
     std::cerr << "processed " << sample << " samples\n";
     return 0;

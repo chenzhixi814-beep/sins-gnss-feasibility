@@ -64,8 +64,9 @@ def _skew(vector: np.ndarray) -> np.ndarray:
 
 def save_observability(directory: Path, maneuver: str, truth: np.ndarray,
                        result: dict[str, Any]) -> None:
+    directory = directory / maneuver
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / f"{maneuver}.json").write_text(
+    (directory / "gramian.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     singular = np.asarray(result["singular_values"])
     figure, axes = plt.subplots(2, 1, figsize=(9, 7), constrained_layout=True)
@@ -76,5 +77,5 @@ def save_observability(directory: Path, maneuver: str, truth: np.ndarray,
     axes[1].set(xlabel="Singular-value index", ylabel="Normalized singular value",
                 title=f"Rank {result['rank']}; condition {result['condition_number']:.3g}")
     axes[1].grid(alpha=0.25)
-    figure.savefig(directory / f"{maneuver}.png", dpi=220)
+    figure.savefig(directory / "gramian.png", dpi=220)
     plt.close(figure)

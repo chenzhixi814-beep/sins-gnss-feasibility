@@ -20,11 +20,13 @@ from .observability import normalized_gramian, save_observability
 from .pipeline import PROJECT_ROOT, algorithm_hashes, build_driver
 from .study_analysis import (
     checkpoint_records,
+    initialized_error_history,
     navigation_errors,
     plot_complete_run,
     plot_nine_panel,
     write_summary,
 )
+from .study_docs import write_run_readmes
 from .study_model import (
     GeneratedInputs,
     generate_inputs,
@@ -162,6 +164,10 @@ def load_study_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         raise ValueError("ballistic starting speed must equal transfer-alignment ending speed")
     if float(first_node["altitude_m"]) != float(cfg["site"]["altitude_m"]):
         raise ValueError("ballistic starting altitude must equal alignment altitude")
+    expected_maneuvers = {"uniform", "wing_rock", "accel_decel", "accel_decel_wing_rock"}
+    maneuvers = cfg["transfer_alignment"]["maneuvers"]
+    if len(maneuvers) != 4 or set(maneuvers) != expected_maneuvers:
+        raise ValueError("transfer_alignment.maneuvers must contain each of the four study maneuvers")
     cfg["_source"] = str(source)
     return cfg, source
 
@@ -224,11 +230,12 @@ def _driver_configuration(cfg: dict[str, Any], run_dir: Path, generated: Generat
 
 
 def _execute_run(cfg: dict[str, Any], root: Path, relative: str, generated: GeneratedInputs,
-                 driver: Path, phase: str, switch_s: float | None = None
+                 driver: Path, phase: str, switch_s: float | None = None,
+                 truth_maneuver: str = "accel_decel_wing_rock"
                  ) -> tuple[Path, np.ndarray]:
     run_dir = root / relative
     (run_dir / "outputs").mkdir(parents=True, exist_ok=True)
-    truth_directory = root / "truth" / "accel_decel_wing_rock"
+    truth_directory = root / "truth" / truth_maneuver
     if phase != "continuous":
         truth_directory = truth_directory / "stages" / phase
     save_inputs(run_dir / "inputs", generated, truth_directory)
@@ -281,6 +288,49 @@ def _execute_run(cfg: dict[str, Any], root: Path, relative: str, generated: Gene
     manifest["status"] = "completed"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return run_dir, errors
+
+
+def _plot_algorithm_alignment(run_dir: Path, maneuver: str) -> list[dict[str, float | str]]:
+    """Plot the real transfer-alignment output for one maneuver without extra errors."""
+    nav = np.atleast_1d(np.genfromtxt(run_dir / "outputs" / "navigation.tsv", delimiter="\t",
+                                      names=True, dtype=None, encoding="utf-8"))
+    truth = np.atleast_1d(np.genfromtxt(run_dir / "inputs" / "truth_avp.tsv", delimiter="\t",
+                                        names=True))
+    errors = np.atleast_1d(np.genfromtxt(run_dir / "errors.tsv", delimiter="\t", names=True))
+    active = np.isin(nav["phase"], ("alignment", "alignment_end"))
+    if not np.any(active):
+        raise ValueError(f"algorithm alignment {maneuver} did not enter alignment phase")
+    names = ("pitch", "roll", "yaw")
+    figure, axes = plt.subplots(3, 1, figsize=(11, 9), sharex=True, constrained_layout=True)
+    for index, axis in enumerate(axes):
+        field = f"{names[index]}_rad"
+        axis.plot(nav["time_s"][active], np.degrees(nav[field][active]), label="algorithm")
+        axis.plot(truth["time_s"][active], np.degrees(truth[field][active]), "--", label="truth")
+        axis.set(ylabel=f"{names[index]} (deg)")
+        axis.grid(alpha=0.25)
+        axis.legend(loc="best")
+    axes[-1].set_xlabel("Time (s)")
+    figure.suptitle(f"{maneuver}: transfer-alignment attitude estimate and truth")
+    figure.savefig(run_dir / "attitude_estimate_vs_truth.png", dpi=220)
+    plt.close(figure)
+
+    figure, axes = plt.subplots(3, 1, figsize=(11, 9), sharex=True, constrained_layout=True)
+    records = []
+    for index, axis in enumerate(axes):
+        field = f"att_{names[index]}_arcmin"
+        axis.plot(errors["time_s"][active], errors[field][active])
+        axis.axhline(0, color="black", linewidth=0.6)
+        axis.set(ylabel=f"{names[index]} error (arcmin)")
+        axis.grid(alpha=0.25)
+        final = float(errors[field][np.flatnonzero(active)[-1]])
+        records.append({"component": field, "final_error_arcmin": final})
+    axes[-1].set_xlabel("Time (s)")
+    figure.suptitle(f"{maneuver}: transfer-alignment attitude error convergence")
+    figure.savefig(run_dir / "attitude_error_convergence.png", dpi=220)
+    plt.close(figure)
+    (run_dir / "attitude_convergence.json").write_text(
+        json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return records
 
 
 def _write_continuous_transitions(run_dir: Path, output: np.ndarray,
@@ -337,7 +387,8 @@ def _capability_matrix(cfg: dict[str, Any], ballistic_imu: np.ndarray) -> dict[s
     }
 
 
-def _plot_transfer_estimates(trials: list[Path], output: Path, title: str) -> None:
+def _plot_transfer_estimates(trials: list[Path], output: Path, title: str,
+                             mounting: list[float]) -> None:
     figure, axes = plt.subplots(3, 1, figsize=(10, 9), sharex=True, constrained_layout=True)
     names = ["Pitch", "Roll", "Yaw"]
     for trial in trials:
@@ -346,7 +397,7 @@ def _plot_transfer_estimates(trials: list[Path], output: Path, title: str) -> No
         for index, axis in enumerate(axes):
             axis.plot(nav["time_s"], nav[f"state_{12 + index}"] * 180.0 / np.pi * 60.0,
                       linewidth=0.45, alpha=0.65)
-    truth = np.asarray([66.0, 77.0, 88.0])
+    truth = np.asarray(mounting)
     for index, axis in enumerate(axes):
         axis.axhline(truth[index], color="black", linestyle="--", linewidth=0.8)
         axis.set(ylabel=f"{names[index]} (arcmin)")
@@ -367,101 +418,83 @@ def run_study(config_path: str | Path, quick_runs: int | None = None) -> Path:
     count = int(quick_runs if quick_runs is not None else
                 (cfg["study"]["quick_runs"] if cfg["study"].get("quick_runs") is not None
                  else cfg["study"]["monte_carlo_runs"]))
-    base_seed = int(cfg["study"]["base_seed"])
-    complete = generate_study_truths(cfg, root)
-    driver = build_driver()
+    from .study_contract import conditions, trial_paths
+    from .study_validation import evidence_hashes, provenance, validate_study
 
-    observability_dir = root / "observability"
-    transfer_truths: dict[str, tuple[np.ndarray, np.ndarray]] = {}
-    for maneuver, (full_imu, full_truth, boundary) in complete.items():
-        ideal_imu, truth = full_imu[:boundary], full_truth[:boundary]
-        transfer_truths[maneuver] = (ideal_imu, truth)
-        result = normalized_gramian(truth, int(cfg["sampling"]["master_hz"]))
-        save_observability(observability_dir, maneuver, truth, result)
+    metadata = provenance(PROJECT_ROOT, count, quick_runs)
+    metadata["base_seed"] = cfg["study"]["base_seed"]
+    (root / "run_metadata.json").write_text(json.dumps(metadata, indent=2))
+    status_path = root / "run_status.json"
+    status_path.write_text(json.dumps({"status": "running"}))
+    try:
+        _write_matrix(root, cfg, count, cfg["study"]["base_seed"])
+        complete = generate_study_truths(cfg, root)
+        driver = build_driver()
+        for case in conditions(cfg, count):
+            full_imu, full_truth, boundary = complete[case["maneuver"]]
+            imu, truth = ((full_imu[:boundary], full_truth[:boundary])
+                          if case["phase"] == "transfer" else (full_imu, full_truth))
+            if case["path"].startswith("observability/"):
+                result = normalized_gramian(truth, cfg["sampling"]["master_hz"])
+                save_observability(root / "observability", case["maneuver"], truth, result)
+            histories, plots, paths = [], [], []
+            for index, relative in enumerate(trial_paths(case)):
+                generated = generate_inputs(imu, truth, cfg, case["seeds"][index],
+                                            case["mode"], **case["options"])
+                trial, errors = _execute_run(cfg, root, relative, generated, driver,
+                                            case["phase"], case["switch_s"], case["maneuver"])
+                manifest_path = trial / "manifest.json"
+                manifest = json.loads(manifest_path.read_text())
+                manifest["condition"] = case
+                manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+                histories.append(errors)
+                paths.append(trial)
+                if case["mode"] == "random":
+                    plots.append(initialized_error_history(trial, errors))
+            folder = root / case["path"]
+            if case["mode"] == "random":
+                write_summary(folder, checkpoint_records(histories, case["checkpoints"]))
+                plot_nine_panel(plots, folder / "all_trials_9panel.png", case["path"])
+                if case["phase"] == "transfer":
+                    _plot_transfer_estimates(paths, folder / "mounting_estimates.png",
+                                             case["path"], cfg["transfer_alignment"]["mounting_arcmin"])
+            elif case["path"].startswith("observability/"):
+                _plot_algorithm_alignment(folder, case["maneuver"])
+            else:
+                plot_complete_run(folder, case["path"])
+        full_imu, _, boundary = complete["accel_decel_wing_rock"]
+        (root / "capability_matrix.json").write_text(
+            json.dumps(_capability_matrix(cfg, full_imu[boundary:]), indent=2))
+        (root / "evidence_hashes.json").write_text(json.dumps(evidence_hashes(root), indent=2))
+        result = validate_study(root, documents=False)
+        if not result["passed"]:
+            raise ValueError(f"data validation failed: {result['errors']}")
+        write_run_readmes(root, cfg, count)
+        from .study_report import create_report
 
-    ideal_ta, truth_ta = transfer_truths["accel_decel_wing_rock"]
-    ta_cases = {
-        "zero": {"mode": "zero", "use_inertial": False},
-        "fixed": {"mode": "fixed", "use_inertial": True, "fixed_delay": True},
-    }
-    for name, options in ta_cases.items():
-        generated = generate_inputs(ideal_ta, truth_ta, cfg, base_seed, **options)
-        run_dir, _ = _execute_run(cfg, root, f"transfer_alignment/{name}", generated,
-                                  driver, "transfer")
-        plot_complete_run(run_dir, f"Transfer alignment - {name}")
-
-    mc_cases = {
-        "inertial_errors": {"use_inertial": True},
-        "random_delay": {"use_inertial": True, "random_delay": True},
-        "fixed_35ms_delay": {"use_inertial": True, "fixed_delay": True},
-        "dynamic_flexure": {"use_inertial": True, "flexure": True},
-        "random_delay_dynamic_flexure": {
-            "use_inertial": True, "random_delay": True, "flexure": True
-        },
-    }
-    for case_name, options in mc_cases.items():
-        case_errors, trial_paths = [], []
-        for index in range(count):
-            seed = base_seed + index
-            generated = generate_inputs(ideal_ta, truth_ta, cfg, seed, "random", **options)
-            trial_dir, errors = _execute_run(
-                cfg, root, f"transfer_alignment/{case_name}/trial_{index + 1:02d}", generated,
-                driver, "transfer")
-            case_errors.append(errors)
-            trial_paths.append(trial_dir)
-        case_dir = root / "transfer_alignment" / case_name
-        plot_nine_panel(case_errors, case_dir / "all_trials_9panel.png", case_name)
-        _plot_transfer_estimates(trial_paths, case_dir / "mounting_estimates.png", case_name)
-        write_summary(case_dir, checkpoint_records(case_errors, [120.0]))
-
-    full_imu, full_truth, boundary = complete["accel_decel_wing_rock"]
-    capability = _capability_matrix(cfg, full_imu[boundary:])
-    (root / "capability_matrix.json").write_text(
-        json.dumps(capability, ensure_ascii=False, indent=2), encoding="utf-8")
-    zero_nav = generate_inputs(full_imu, full_truth, cfg, base_seed, "zero", use_inertial=False)
-    zero_dir, _ = _execute_run(cfg, root, "navigation/zero_integrated", zero_nav, driver,
-                               "continuous")
-    plot_complete_run(zero_dir, "Navigation - zero-error integrated")
-    fixed_nav = generate_inputs(full_imu, full_truth, cfg, base_seed, "fixed", use_inertial=True,
-                                fixed_delay=True)
-    for switch in [None, *cfg["ballistic"]["pure_sins_switches_s"]]:
-        label = "fixed_integrated" if switch is None else f"fixed_switch_{int(switch)}s"
-        run_dir, _ = _execute_run(cfg, root, f"navigation/{label}", fixed_nav, driver,
-                                  "continuous", switch)
-        plot_complete_run(run_dir, f"Navigation - {label}")
-
-    random_trials: dict[float, list[np.ndarray]] = {
-        float(switch): [] for switch in cfg["ballistic"]["pure_sins_switches_s"]
-    }
-    for index in range(count):
-        seed = base_seed + index
-        generated = generate_inputs(full_imu, full_truth, cfg, seed, "random",
-                                    use_inertial=True, gnss_errors=True,
-                                    random_delay=True, flexure=True)
-        for switch in cfg["ballistic"]["pure_sins_switches_s"]:
-            _, errors = _execute_run(
-                cfg, root, f"navigation/switch_{int(switch)}s/trial_{index + 1:02d}", generated,
-                driver, "continuous", float(switch))
-            random_trials[float(switch)].append(errors)
-    alignment_duration = float(cfg["transfer_alignment"]["duration_s"])
-    end_time = alignment_duration + float(cfg["ballistic"]["duration_s"])
-    for switch, trials in random_trials.items():
-        case_dir = root / "navigation" / f"switch_{int(switch)}s"
-        plot_nine_panel(trials, case_dir / "all_trials_9panel.png",
-                        f"Integrated to {switch:g} s after physical navigation start")
-        write_summary(case_dir, checkpoint_records(trials, [alignment_duration + switch, end_time]))
-
-    _write_matrix(root, cfg, count, base_seed)
-    from .study_report import create_report
-
-    create_report(root, cfg, count)
+        create_report(root, cfg, count)
+        result = validate_study(root)
+        if not result["passed"]:
+            raise ValueError(f"study validation failed: {result['errors']}")
+        status_path.write_text(json.dumps({"status": "completed"}))
+    except Exception as exc:
+        status_path.write_text(json.dumps({"status": "failed", "reason": str(exc)},
+                                         ensure_ascii=False, indent=2))
+        raise
     return root
 
 
 def _write_matrix(root: Path, cfg: dict[str, Any], count: int, base_seed: int) -> None:
     matrix = {
-        "observability": {"maneuvers": list(cfg["transfer_alignment"]["maneuvers"]),
-                          "deterministic_runs": len(cfg["transfer_alignment"]["maneuvers"])},
+        "observability": {
+            "maneuvers": list(cfg["transfer_alignment"]["maneuvers"]),
+            "deterministic_runs": len(cfg["transfer_alignment"]["maneuvers"]),
+            "algorithm_alignment": {
+                "execution": f"real transfer-alignment algorithm, {cfg['transfer_alignment']['duration_s']:g} s",
+                "mode": "zero", "mounting_arcmin": cfg["transfer_alignment"]["mounting_arcmin"],
+                "additional_errors": "none",
+            },
+        },
         "transfer_alignment": {
             "single_runs": ["zero", "fixed"],
             "monte_carlo_conditions": ["inertial_errors", "random_delay",
@@ -471,7 +504,8 @@ def _write_matrix(root: Path, cfg: dict[str, Any], count: int, base_seed: int) -
             "execution": "alignment-only diagnostics",
         },
         "navigation": {
-            "zero_integrated_runs": 1, "fixed_runs": 5,
+            "zero_integrated_runs": 1,
+            "fixed_runs": 1 + len(cfg["ballistic"]["pure_sins_switches_s"]),
             "monte_carlo_switches_s": list(cfg["ballistic"]["pure_sins_switches_s"]),
             "runs_per_switch": count,
             "execution": "one initialized algorithm instance per complete trial",
@@ -482,5 +516,8 @@ def _write_matrix(root: Path, cfg: dict[str, Any], count: int, base_seed: int) -
         "navigation_end_global_s": (float(cfg["transfer_alignment"]["duration_s"])
                                     + float(cfg["ballistic"]["duration_s"])),
     }
+    from .study_contract import conditions
+
+    matrix["conditions"] = conditions(cfg, count)
     (root / "simulation_matrix.json").write_text(
         json.dumps(matrix, ensure_ascii=False, indent=2), encoding="utf-8")

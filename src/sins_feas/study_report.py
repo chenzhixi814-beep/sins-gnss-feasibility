@@ -69,6 +69,9 @@ def _figure_comment(source: Path, study_root: Path, summaries: dict[str, Path],
     relative = source.relative_to(study_root)
     parts = relative.parts
     if parts[0] == "observability":
+        if source.name.startswith("attitude_"):
+            return ("该图来自真实传递对准算法。试验仅施加配置安装误差，未加入器件、"
+                    "主惯导、时延、挠曲或 GNSS 误差；姿态误差曲线用于比较机动收敛过程。")
         return ("该图展示生成真值对应机动的可观测度诊断量。应结合表 2 的秩与条件数"
                 "比较不同机动；数值可观测度不直接代表导航误差或工程精度。")
     if source.name == "all_trials_9panel.png":
@@ -82,6 +85,11 @@ def _figure_comment(source: Path, study_root: Path, summaries: dict[str, Path],
         if key in summaries:
             base += " " + _summary_comment(summaries[key])
         return base
+    if source.name == "mounting_estimates.png":
+        return ("该图来自同工况各 trial_*/outputs/navigation.tsv 的 state_12/13/14，"
+                "换算为角分后展示三轴安装角估计，虚线为配置安装角。"
+                "此图用于比较随机试次的估计历程；对应工况的姿态、速度与位置"
+                "误差统计见检查点表，安装角状态估计不能替代姿态误差判定。")
     case = source.parent.name
     phase = "传递对准" if parts[0] == "transfer_alignment" else "导航"
     return (f"该图汇集 `{case}` {phase}案例的输入、算法输出及误差，"
@@ -90,8 +98,18 @@ def _figure_comment(source: Path, study_root: Path, summaries: dict[str, Path],
 
 
 def _figures(study_root: Path) -> list[tuple[str, Path]]:
+    if (study_root / "run_metadata.json").exists():
+        from .study_contract import figure_paths
+        matrix = json.loads((study_root / "simulation_matrix.json").read_text())
+        figures = [(case["path"] + ": " + Path(name).stem, study_root / name)
+                   for case in matrix["conditions"] for name in figure_paths(case)]
+        for _, source in figures:
+            if not source.is_file():
+                raise ValueError(f"required report figure missing: {source}")
+        return figures
     groups = (
-        ("observability/*.png", "可观测度"),
+        ("observability/*/gramian.png", "可观测度"),
+        ("observability/*/attitude_*.png", "算法级传递对准"),
         ("transfer_alignment/*/all_trials_9panel.png", "传递对准试次"),
         ("navigation/switch_*s/all_trials_9panel.png", "导航切换试次"),
         ("**/all_inputs_outputs_errors.png", "输入、输出与误差"),
@@ -110,14 +128,24 @@ def create_report(study_root: Path, cfg: dict[str, Any], count: int) -> Path:
     alignment_s = float(matrix["physical_navigation_start_s"])
     end_s = float(matrix["navigation_end_global_s"])
     conditions = matrix["transfer_alignment"]["monte_carlo_conditions"]
-    summary_paths = sorted(study_root.glob("transfer_alignment/*/summary.json"))
-    summary_paths += sorted(study_root.glob("navigation/switch_*s/summary.json"))
+    if "conditions" in matrix:
+        summary_paths = [study_root / c["path"] / "summary.json" for c in matrix["conditions"]
+                         if c["mode"] == "random"]
+        for c in matrix["conditions"]:
+            from .study_contract import trial_paths
+            for trial in trial_paths(c):
+                manifest = json.loads((study_root / trial / "manifest.json").read_text())
+                if manifest["status"] != "completed":
+                    raise ValueError(f"incomplete trial: {trial}")
+    else:
+        summary_paths = sorted(study_root.glob("transfer_alignment/*/summary.json"))
+        summary_paths += sorted(study_root.glob("navigation/switch_*s/summary.json"))
     summaries = {path.parent.relative_to(study_root).as_posix(): path
                  for path in summary_paths}
     if len(summary_paths) != len(conditions) + len(switches):
         raise ValueError("study report cannot be generated from an incomplete summary matrix")
     for switch in switches:
-        manifests = sorted((study_root / "navigation" / f"switch_{int(switch)}s").glob(
+        manifests = sorted((study_root / "navigation" / f"switch_{switch:g}s").glob(
             "trial_*/manifest.json"))
         if len(manifests) != count or any(
             json.loads(path.read_text(encoding="utf-8")).get("status") != "completed"
@@ -126,12 +154,16 @@ def create_report(study_root: Path, cfg: dict[str, Any], count: int) -> Path:
             raise ValueError(f"switch {switch:g} s does not have {count} completed trials")
     capability = json.loads((study_root / "capability_matrix.json").read_text(encoding="utf-8"))
     observability = []
-    for source in sorted((study_root / "observability").glob("*.json")):
+    for source in sorted((study_root / "observability").glob("*/gramian.json")):
         data = json.loads(source.read_text(encoding="utf-8"))
         observability.append(
-            f"| {_cell(source.stem)} | {data['rank']} | {_fmt(data['condition_number'])} | "
+            f"| {_cell(source.parent.name)} | {data['rank']} | {_fmt(data['condition_number'])} | "
             f"{_fmt(data['singular_values'][0])} | {_fmt(data['singular_values'][-1])} |"
         )
+    algorithm_alignment = {
+        source.parent.name: json.loads(source.read_text(encoding="utf-8"))
+        for source in sorted((study_root / "observability").glob("*/attitude_convergence.json"))
+    }
     report = study_root / "report"
     report.mkdir(parents=True, exist_ok=True)
     lines = [
@@ -213,9 +245,26 @@ def create_report(study_root: Path, cfg: dict[str, Any], count: int) -> Path:
         "",
         ("表 2 中秩反映所用线性诊断矩阵在给定阈值下的独立方向数；条件数越大，"
          "求解对扰动越敏感。最小奇异值为零时应结合所用数值秩判据解读，"
-         "不能直接推断导航精度或某状态绝对不可观。"),
+        "不能直接推断导航精度或某状态绝对不可观。"),
         "",
-        "### 3.2 检查点误差统计",
+        "### 3.2 算法级传递对准收敛",
+        "",
+        (f"四条机动均送入真实传递对准算法，只施加 "
+         f"`{cfg.get('transfer_alignment', {}).get('mounting_arcmin', '见运行配置')} arcmin` 安装误差。"
+         "表 3 为对准阶段最后有效样本的有符号姿态误差；收敛速度应结合后续图中的完整曲线判断。"),
+        "",
+        "**表 3 四机动算法级传递对准末端姿态误差。**",
+        "",
+        "| 机动 | Pitch (arcmin) | Roll (arcmin) | Yaw (arcmin) |",
+        "| --- | ---: | ---: | ---: |",
+        *("| " + _cell(maneuver) + " | " + " | ".join(
+            _fmt(item["final_error_arcmin"]) for item in algorithm_alignment[maneuver]
+        ) + " |" for maneuver in sorted(algorithm_alignment)),
+        "",
+        ("上述数值反映末端误差，不能单独证明可观测度；应以姿态估计与真值叠加图、"
+         "姿态误差收敛图共同比较四种机动。"),
+        "",
+        "### 3.3 检查点误差统计",
         "",
         "以下数据对每个误差分量的**绝对值**跨试次统计。P95/P99 是本次样本的经验分位数。"
         f"对准检查点为全局 {alignment_s:g} s；导航检查点为全局 "
@@ -223,18 +272,21 @@ def create_report(study_root: Path, cfg: dict[str, Any], count: int) -> Path:
         + f" s 及末端 {end_s:g} s。各工况原始统计见对应目录下的 `summary.json`/`summary.csv`。",
         "",
     ]
-    for index, source in enumerate(summary_paths, start=3):
+    for index, source in enumerate(summary_paths, start=4):
         condition = source.parent.relative_to(study_root).as_posix()
         lines.extend((f"#### `{condition}`", "", f"随机试次数：{count}。", "",
                       f"**表 {index} `{condition}` 检查点绝对误差统计。**", "",
                       _summary_table(source), "", _summary_comment(source, count), ""))
     lines.extend((
-        "### 3.3 误差历程与输入输出图", "",
+        "### 3.4 误差历程与输入输出图", "",
     ))
     for index, (caption, source) in enumerate(_figures(study_root), start=1):
         relative = "../" + source.relative_to(study_root).as_posix()
         lines.extend((f"**图 {index} {_cell(caption)}。**", "",
                       f"![图 {index} {_cell(caption)}]({relative})", "",
+                      (f"数据来源：`../{source.parent.relative_to(study_root).as_posix()}/` "
+                      "中的 truth、inputs、outputs、errors.tsv 或 gramian.json。"
+                      "坐标和单位见各子图；未初始化误差样本按 phase 排除，有效大误差保留。"), "",
                       _figure_comment(source, study_root, summaries, alignment_s), ""))
     lines.extend((
         "## 4 讨论与局限", "",
@@ -249,8 +301,8 @@ def create_report(study_root: Path, cfg: dict[str, Any], count: int) -> Path:
         if count == 2 else "随机统计的精度仍取决于试次数和误差模型的适用性。",
         "",
         "## 5 结论", "",
-        ("本次仿真给出了各工况在指定检查点的姿态、速度和位置误差统计，"
-         "以及对应的误差历程图。具体数值以表 3 及后续各表为准；"
+        ("本次仿真给出了四机动算法级传递对准收敛结果，以及各工况在指定检查点的"
+         "姿态、速度和位置误差统计。具体数值以表 3 及后续各表为准；"
          "在扩大样本规模并核查异常曲线之前，不据此宣称工程精度或可靠性达标。"),
         "",
     ))

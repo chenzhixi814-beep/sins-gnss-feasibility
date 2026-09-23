@@ -19,7 +19,7 @@ site:
 transfer_alignment:
   duration_s: 120.0
   speed_mps: 90.0
-  mounting_arcmin: [0.0, 0.0, 0.0]
+  mounting_arcmin: [66.0, 77.0, 88.0]
   maneuvers: [uniform, wing_rock, accel_decel, accel_decel_wing_rock]
   wing_rock:
     amplitude_deg: 20.0

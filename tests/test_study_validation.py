@@ -8,7 +8,11 @@ import pytest
 import yaml
 
 from sins_feas.study import _write_continuous_transitions, load_study_config
-from sins_feas.study_analysis import checkpoint_records, navigation_errors
+from sins_feas.study_analysis import (
+    checkpoint_records,
+    initialized_error_history,
+    navigation_errors,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,6 +62,26 @@ def test_checkpoint_outside_trial_is_rejected():
         checkpoint_records([trial], [0.3])
 
 
+def test_initialized_error_history_omits_waiting_master_rows(tmp_path):
+    output = tmp_path / "outputs"
+    output.mkdir()
+    (output / "navigation.tsv").write_text(
+        "time_s\tphase\n"
+        "0.000\twaiting_master\n"
+        "0.005\twaiting_master\n"
+        "0.010\talignment\n"
+        "0.015\tintegrated\n",
+        encoding="utf-8",
+    )
+    errors = np.column_stack((np.array([0.0, 0.005, 0.01, 0.015]), np.arange(36).reshape(4, 9)))
+
+    actual = initialized_error_history(tmp_path, errors)
+
+    assert actual.shape == (2, 10)
+    assert actual[:, 0].tolist() == [0.01, 0.015]
+    assert actual[:, 1].tolist() == [18.0, 27.0]
+
+
 def test_continuous_transitions_record_requested_and_actual_switch(tmp_path):
     output = np.array([
         (120.0, "alignment", 1),
@@ -69,3 +93,13 @@ def test_continuous_transitions_record_requested_and_actual_switch(tmp_path):
     _write_continuous_transitions(tmp_path, output, cfg, 100)
     assert '"requested_global_s": 220.0' in (
         tmp_path / "phase_transitions.json").read_text(encoding="utf-8")
+
+
+def test_initialized_errors_preserve_large_valid_samples(tmp_path):
+    (tmp_path / "outputs").mkdir()
+    (tmp_path / "outputs/navigation.tsv").write_text(
+        "time_s\tphase\n0.005\twaiting_master\n0.010\talignment\n0.015\tsins\n")
+    errors = np.column_stack(([0.005, 0.010, 0.015], np.full((3, 9), 1e12)))
+    actual = initialized_error_history(tmp_path, errors)
+    assert actual.shape == (2, 10)
+    assert np.all(actual[:, 1:] == 1e12)

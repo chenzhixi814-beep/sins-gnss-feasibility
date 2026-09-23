@@ -26,3 +26,12 @@ Pytest discovers `tests/test_*.py`; name tests `test_<behavior>`. Add focused te
 ## Commit & Pull Request Guidelines
 
 The visible history contains only the baseline import, so no established commit style exists. Use short imperative subjects, such as `Fix alignment input mapping`. PRs should describe algorithm or scenario impact, list verification commands, link relevant issues, and include key statistics or figures when outputs change. Do not commit generated outputs. Do not run `git commit` or create a worktree unless explicitly requested.
+
+## Versioned Study Artifacts
+
+Changes to study artifacts must update `docs/运行产物与文档规范.md`, the shared
+`study_contract.py` inventory, generators, and validation regression tests together.
+Never repair only one generated run. Preserve existing run directories; legacy
+runs receive read-only compatibility checks and cannot claim `study-output-v2`.
+A study is completed only after `validate-study` passes; this certifies evidence
+completeness and consistency, not engineering accuracy. Do not omit failed trials.

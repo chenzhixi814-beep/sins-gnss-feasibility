@@ -30,20 +30,48 @@ def main() -> None:
     truth.add_argument("config")
     injection = sub.add_parser("verify-injection", help="verify one continuous zero-error injection")
     injection.add_argument("config")
+    interface = sub.add_parser("verify-navigation-interface",
+                               help="verify all alignment and navigation interface combinations")
+    interface.add_argument("config")
     report = sub.add_parser("report", help="rebuild a completed study report without rerunning trials")
     report.add_argument("run_dir")
+    for name in ("validate-study", "rebuild-study-docs", "verify-study-repro"):
+        sub.add_parser(name).add_argument("run_dir")
     sub.add_parser("hash-algorithm", help="print current algorithm source hashes")
     args = parser.parse_args()
     if args.command == "build": print(build_driver()); return
     if args.command == "hash-algorithm": print(json.dumps(algorithm_hashes(), indent=2)); return
+    if args.command == "verify-study-repro":
+        from .study_repro import verify_study_repro
+        print(verify_study_repro(Path(args.run_dir).resolve()))
+        return
+    if args.command in ("validate-study", "rebuild-study-docs"):
+        from .study_rebuild import rebuild_study_docs
+        from .study_validation import validate_study
+        root = Path(args.run_dir).resolve()
+        result = (validate_study(root) if args.command == "validate-study"
+                  else rebuild_study_docs(root))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if not result["passed"]:
+            raise SystemExit(1)
+        return
     if args.command == "report":
         root = Path(args.run_dir).resolve()
         cfg = yaml.safe_load((root / "study_config.yaml").read_text(encoding="utf-8"))
         matrix = json.loads((root / "simulation_matrix.json").read_text(encoding="utf-8"))
+        if (root / "run_metadata.json").is_file():
+            from .study_validation import validate_study
+            result = validate_study(root, documents=False)
+            if not result["passed"]:
+                raise ValueError(f"report data validation failed: {result['errors']}")
         print(create_report(root, cfg, int(matrix["navigation"]["runs_per_switch"])))
         return
     if args.command == "verify-injection":
         print(verify_injection(args.config))
+        return
+    if args.command == "verify-navigation-interface":
+        from .navigation_interface import verify_navigation_interface
+        print(verify_navigation_interface(args.config))
         return
     if args.command == "study":
         print(run_study(args.config, args.runs))
