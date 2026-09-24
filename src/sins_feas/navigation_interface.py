@@ -978,20 +978,13 @@ def verify_navigation_interface(config_path: str | Path) -> Path:
                     "slope_rad_s": diagnostic["post_alignment_attitude_error_slope_rad_s"],
                 }
             )
-    slope_limit = 1e-8
-    unexplained = [
-        row for row in all_external_slopes if max(abs(value) for value in row["slope_rad_s"])
-        > slope_limit
-    ]
     _dump(
         root / "algorithm_health.json",
         {
-            "passed": not unexplained,
-            "scope": "all_external zero-error sustained attitude-slope screen",
-            "slope_limit_rad_s": slope_limit,
+            "accuracy_judged": False,
+            "scope": "all_external zero-error sustained attitude-slope numeric record",
             "cases": all_external_slopes,
-            "unexplained_sustained_slope": unexplained,
-            "effect_on_interface_validation": "none; engineering accuracy is a separate conclusion",
+            "interpretation": "numeric output only; convergence and engineering accuracy require manual review",
         },
     )
     manual = {

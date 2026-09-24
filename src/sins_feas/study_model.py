@@ -134,6 +134,87 @@ def complete_truth(cfg: dict[str, Any], maneuver: str) -> tuple[np.ndarray, np.n
     return _truth_to_imu(truth, int(cfg["sampling"]["imu_hz"])), truth, len(alignment)
 
 
+def fixed_continuous_truth(
+    *, hz: int, alignment_mode: str, alignment_duration_s: float,
+    latitude_deg: float, longitude_deg: float, altitude_m: float,
+    initial_speed_mps: float = 90.0,
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """Generate the deterministic alignment + five-stage 300 s navigation truth.
+
+    This task-specific generator constructs the complete AVP history first and performs one
+    inverse mechanization pass, so the alignment/navigation boundary cannot reset state.  The
+    transfer profile contains the prescribed 1 g acceleration pair and ten-cycle wing rock;
+    all other alignments are uniform flight.  Navigation uses a 10 g acceleration pair and
+    half-cosine altitude transitions.
+    """
+    if alignment_mode not in {
+        "all_external", "yaw_external", "coarse", "coarse_fine", "external_fine", "transfer"
+    }:
+        raise ValueError(f"unsupported alignment mode: {alignment_mode}")
+    if hz <= 0 or alignment_duration_s <= 0:
+        raise ValueError("hz and alignment duration must be positive")
+    dt = 1.0 / hz
+    alignment_count = round(alignment_duration_s * hz)
+    navigation_count = 300 * hz
+    total = alignment_count + navigation_count
+    time_s = np.arange(1, total + 1, dtype=float) * dt
+    local = time_s - alignment_duration_s
+    speed = np.full(total, initial_speed_mps, dtype=float)
+    roll = np.zeros(total)
+
+    if alignment_mode == "transfer":
+        ta = time_s[:alignment_count]
+        g = G0
+        speed[:alignment_count] += np.where((ta > 40) & (ta <= 50), g * (ta - 40), 0.0)
+        speed[:alignment_count] += np.where(ta > 50, 10 * g, 0.0)
+        speed[:alignment_count] -= np.where((ta > 50) & (ta <= 60), g * (ta - 50), 0.0)
+        speed[:alignment_count] -= np.where(ta > 60, 10 * g, 0.0)
+        active = (ta > 80) & (ta <= 100)
+        roll[:alignment_count][active] = np.radians(10.0) * np.sin(
+            2 * np.pi * 0.5 * (ta[active] - 80.0)
+        )
+
+    nav = local > 0
+    tau = local[nav]
+    nav_speed = np.full(navigation_count, initial_speed_mps)
+    a10 = 10.0 * G0
+    nav_speed += np.where(tau <= 10, a10 * tau, 10 * a10)
+    nav_speed -= np.where(tau > 290, a10 * (tau - 290), 0.0)
+    speed[nav] = nav_speed
+
+    height = np.full(total, altitude_m)
+    vertical = np.zeros(total)
+    climb_phase = np.clip((tau - 10.0) / 30.0, 0.0, 1.0)
+    descent_phase = np.clip((tau - 260.0) / 30.0, 0.0, 1.0)
+    nav_height = altitude_m + 5000.0 * (1.0 - np.cos(np.pi * climb_phase))
+    nav_height -= 5000.0 * (1.0 - np.cos(np.pi * descent_phase))
+    climbing = (tau > 10) & (tau < 40)
+    descending = (tau > 260) & (tau < 290)
+    nav_vertical = np.zeros(navigation_count)
+    nav_vertical[climbing] = 5000.0 * np.pi / 30.0 * np.sin(np.pi * climb_phase[climbing])
+    nav_vertical[descending] = -5000.0 * np.pi / 30.0 * np.sin(
+        np.pi * descent_phase[descending]
+    )
+    height[nav], vertical[nav] = nav_height, nav_vertical
+    north = np.sqrt(np.maximum(speed**2 - vertical**2, 0.0))
+    pitch = np.arctan2(vertical, north)
+    lat0, lon0 = latitude_deg * D2R, longitude_deg * D2R
+    latitude = lat0 + np.cumsum(north) * dt / RE
+    truth = np.column_stack((
+        pitch, roll, np.zeros(total), np.zeros(total), north, vertical,
+        latitude, np.full(total, lon0), height, time_s,
+    ))
+    stages = {
+        "alignment_end_s": alignment_duration_s,
+        "transfer": [[0, 40, "uniform"], [40, 50, "+1g"], [50, 60, "-1g"],
+                     [60, 80, "uniform"], [80, 100, "wing_rock"], [100, 180, "uniform"]]
+                    if alignment_mode == "transfer" else [[0, alignment_duration_s, "uniform"]],
+        "navigation": [[0, 10, "+10g"], [10, 40, "climb"], [40, 260, "uniform"],
+                       [260, 290, "descent"], [290, 300, "-10g"]],
+    }
+    return _truth_to_imu(truth, hz), truth, stages
+
+
 def ballistic_truth(cfg: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
     hz = int(cfg["sampling"]["imu_hz"])
     nodes = cfg["ballistic"]["nodes"]

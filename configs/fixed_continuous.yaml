@@ -1,0 +1,36 @@
+suite:
+  title: 长时连续轨迹固定误差仿真与可视化验证
+  output_root: runs
+
+sampling: {imu_hz: 200, time_update_hz: 200, gnss_hz: 10, master_hz: 25}
+site: {latitude_deg: 30.0, longitude_deg: 120.0, altitude_m: 9000.0}
+durations:
+  all_external_s: 0.005
+  yaw_external_s: 180
+  coarse_s: 60
+  coarse_fine_s: 180
+  external_fine_s: 120
+  transfer_s: 180
+  navigation_s: 300
+
+alignment_modes: [all_external, yaw_external, coarse, coarse_fine, external_fine, transfer]
+navigation_modes: [sins, integrated]
+navigation:
+  initial_speed_mps: 90
+  imu_axes: rfu
+  fix: vp
+  gnss_format: enu
+  trigger: external
+  receiver_lever_arm_m: [0, 0, 0]
+  master_lever_arm_m: [0, 0, 0]
+  accelerometer_range_g: 15
+
+fixed_errors:
+  gyro_bias_dph: 0.2
+  accelerometer_bias_ug: 60
+  master_heading_deg: 0.02
+  master_level_deg: 0.005
+  master_velocity_mps: 0.1
+  master_delay_ms: 35
+  mounting_arcmin: [2.0, -1.0, 0.5]
+

@@ -5,6 +5,15 @@ from typing import Any
 
 VERSION = "study-output-v2"
 NAVIGATION_INTERFACE_VERSION = "navigation-interface-v2"
+FIXED_CONTINUOUS_VERSION = "fixed-continuous-v1"
+FIXED_CONTINUOUS_FILES = [
+    "driver.conf", "manifest.json", "manual_review.yaml", "call_audit.json",
+    "phase_transitions.json", "outputs/navigation.tsv", "outputs/call_trace.tsv",
+    "analysis/errors.tsv", "analysis/statistics.json", "analysis/checkpoints.json",
+    "analysis/alignment_endpoint.json", "analysis/avp_errors_9panel.png",
+    "analysis/avp_estimate_truth.png", "analysis/filter_states_15.png",
+    "analysis/covariance_15_log.png", "analysis/bias_estimates.png",
+]
 NAVIGATION_INTERFACE_FILES = [
     "README.md", "resolved_case.json", "config_snapshot.yaml", "driver.conf",
     "manifest.json", "run.log", "phase_transitions.json", "input_mapping.json",

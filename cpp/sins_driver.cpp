@@ -254,6 +254,8 @@ int run(const std::string& config_path) {
         && scalar<int>(cfg, "require_alignment_end") != 0;
     const bool require_health_columns = cfg.count("require_health_columns")
         && scalar<int>(cfg, "require_health_columns") != 0;
+    const bool disable_gnss_after_alignment = cfg.count("disable_gnss_after_alignment")
+        && scalar<int>(cfg, "disable_gnss_after_alignment") != 0;
     const bool require_post_response_next = !cfg.count("require_post_response_next")
         || scalar<int>(cfg, "require_post_response_next") != 0;
     if (require_alignment_end && post_alignment != INAV_FOU && post_alignment != SINS_THR)
@@ -357,6 +359,8 @@ int run(const std::string& config_path) {
             populate_gnss(input.Gnss, gnss_queue.front(), params.Gps_Data_Mode);
             gnss_queue.erase(gnss_queue.begin());
         }
+        if (disable_gnss_after_alignment && alignment_end_sample != 0)
+            input.Gnss.Data_flg = input.Gnss.Pulse_flg = input.Gnss.LCT_flg = 0;
         // 主惯导同样按独立周期和独立延迟队列更新。
         if (sample % master_period == 0) master_queue.push_back(master_row);
         if (master_queue.size() > master_delay) {

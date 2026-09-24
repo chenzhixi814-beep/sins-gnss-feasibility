@@ -33,6 +33,10 @@ def main() -> None:
     interface = sub.add_parser("verify-navigation-interface",
                                help="verify all alignment and navigation interface combinations")
     interface.add_argument("config")
+    fixed = sub.add_parser("verify-fixed-continuous",
+                           help="run the deterministic long-duration fixed-error matrix")
+    fixed.add_argument("config")
+    sub.add_parser("validate-fixed-continuous").add_argument("run_dir")
     report = sub.add_parser("report", help="rebuild a completed study report without rerunning trials")
     report.add_argument("run_dir")
     for name in ("validate-study", "rebuild-study-docs", "verify-study-repro"):
@@ -72,6 +76,17 @@ def main() -> None:
     if args.command == "verify-navigation-interface":
         from .navigation_interface import verify_navigation_interface
         print(verify_navigation_interface(args.config))
+        return
+    if args.command == "verify-fixed-continuous":
+        from .fixed_continuous import verify_fixed_continuous
+        print(verify_fixed_continuous(args.config))
+        return
+    if args.command == "validate-fixed-continuous":
+        from .fixed_continuous import validate_fixed_directory
+        result = validate_fixed_directory(args.run_dir)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if not result["passed"]:
+            raise SystemExit(1)
         return
     if args.command == "study":
         print(run_study(args.config, args.runs))
