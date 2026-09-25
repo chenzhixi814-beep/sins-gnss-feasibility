@@ -15,8 +15,19 @@ durations:
 
 alignment_modes: [all_external, yaw_external, coarse, coarse_fine, external_fine, transfer]
 navigation_modes: [sins, integrated]
+error_model: configs/error_model.yaml
+monte_carlo_navigation_modes:
+  - {id: sins, post_alignment_command: 3, switch_navigation_s: null}
+  - {id: integrated, post_alignment_command: 4, switch_navigation_s: null}
+  - {id: integrated_to_sins_150s, post_alignment_command: 4, switch_navigation_s: 150}
 navigation:
-  initial_speed_mps: 90
+  alignment_initial_velocity_enu_mps:
+    all_external: [0, 0, 0]
+    yaw_external: [0, 0, 0]
+    coarse: [0, 0, 0]
+    coarse_fine: [0, 0, 0]
+    external_fine: [0, 0, 0]
+    transfer: [0, 90, 0]
   imu_axes: rfu
   fix: vp
   gnss_format: enu
@@ -24,13 +35,3 @@ navigation:
   receiver_lever_arm_m: [0, 0, 0]
   master_lever_arm_m: [0, 0, 0]
   accelerometer_range_g: 15
-
-fixed_errors:
-  gyro_bias_dph: 0.2
-  accelerometer_bias_ug: 60
-  master_heading_deg: 0.02
-  master_level_deg: 0.005
-  master_velocity_mps: 0.1
-  master_delay_ms: 35
-  mounting_arcmin: [2.0, -1.0, 0.5]
-

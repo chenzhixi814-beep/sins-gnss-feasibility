@@ -261,6 +261,8 @@ int run(const std::string& config_path) {
     if (require_alignment_end && post_alignment != INAV_FOU && post_alignment != SINS_THR)
         throw std::runtime_error("verification requires SINS or integrated navigation after alignment");
     const auto schedule = phase_schedule(scalar<std::string>(cfg, "phase_schedule"));
+    const bool schedule_relative_to_alignment = cfg.count("phase_schedule_relative")
+        && scalar<int>(cfg, "phase_schedule_relative") != 0;
     std::size_t schedule_index = 0;
     // GNSS 与主惯导文件按 IMU 频率逐行对齐保存，但仅在各自更新周期向算法置有效标志。
     const unsigned gnss_period = params.Freq_IMU / params.Freq_meaupdate;
@@ -302,6 +304,7 @@ int run(const std::string& config_path) {
     }
     std::uint64_t sample = 0;
     std::uint64_t alignment_end_sample = 0;
+    double alignment_end_time_s = 0.0;
     std::uint64_t navigation_sample = 0;
     double previous_time_s = -1.0;
     // 四路流锁步推进；循环体对应且仅对应一次 main_navigation 调用。
@@ -333,10 +336,12 @@ int run(const std::string& config_path) {
             if (!std::isfinite(value)) throw std::runtime_error("non-finite master input");
         }
         // 显式计划不得绕过对准完成事件，否则会破坏阶段证据的因果关系。
-        if (schedule_index < schedule.size() && time_s >= schedule[schedule_index].first
-            && alignment_end_sample == 0)
+        if (!schedule_relative_to_alignment && schedule_index < schedule.size()
+            && time_s >= schedule[schedule_index].first && alignment_end_sample == 0)
             throw std::runtime_error("scheduled navigation switch precedes alignment completion");
-        while (schedule_index < schedule.size() && time_s >= schedule[schedule_index].first) {
+        while (schedule_index < schedule.size() && alignment_end_sample != 0
+               && time_s >= schedule[schedule_index].first
+                   + (schedule_relative_to_alignment ? alignment_end_time_s : 0.0)) {
             input.phase_command = schedule[schedule_index].second;
             ++schedule_index;
         }
@@ -359,7 +364,8 @@ int run(const std::string& config_path) {
             populate_gnss(input.Gnss, gnss_queue.front(), params.Gps_Data_Mode);
             gnss_queue.erase(gnss_queue.begin());
         }
-        if (disable_gnss_after_alignment && alignment_end_sample != 0)
+        if (alignment_end_sample != 0
+            && (disable_gnss_after_alignment || input.phase_command == SINS_THR))
             input.Gnss.Data_flg = input.Gnss.Pulse_flg = input.Gnss.LCT_flg = 0;
         // 主惯导同样按独立周期和独立延迟队列更新。
         if (sample % master_period == 0) master_queue.push_back(master_row);
@@ -403,6 +409,7 @@ int run(const std::string& config_path) {
          */
         if (phase == ALIGNMENT_END && alignment_end_sample == 0) {
             alignment_end_sample = sample;
+            alignment_end_time_s = time_s;
             input.phase_command = post_alignment;
         }
         // 只记录第一次出现的预期导航响应，用于末尾检查是否恰好紧随 ALIGNMENT_END。
