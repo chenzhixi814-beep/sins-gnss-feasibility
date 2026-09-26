@@ -1,0 +1,1899 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "simulation-config-v2",
+  "description": "接口设计阶段，运行支持待实现。结构验证不替代 YAML 重复键检查与跨字段语义验证。",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "simulation-config-v2"
+    },
+    "simulation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base_seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "base_seed"
+      ],
+      "additionalProperties": false
+    },
+    "trajectories": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/trajectory"
+      },
+      "minProperties": 1
+    },
+    "instances": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/instance"
+      },
+      "minProperties": 0
+    }
+  },
+  "required": [
+    "version",
+    "simulation",
+    "trajectories",
+    "instances"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "initial": {
+      "type": "object",
+      "properties": {
+        "attitude_deg": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "velocity_enu_mps": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "latitude_deg": {
+          "type": "number",
+          "exclusiveMinimum": -90,
+          "exclusiveMaximum": 90
+        },
+        "longitude_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "altitude_m": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "attitude_deg",
+        "velocity_enu_mps",
+        "latitude_deg",
+        "longitude_deg",
+        "altitude_m"
+      ],
+      "additionalProperties": false
+    },
+    "segment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "uniform"
+              ]
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "duration_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "accelerate",
+                "deaccelerate"
+              ]
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "acceleration_mps2": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "duration_s",
+            "acceleration_mps2"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "headup",
+                "headdown",
+                "turnleft",
+                "turnright",
+                "rollleft",
+                "rollright"
+              ]
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "rate_dps": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "duration_s",
+            "rate_dps"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "static"
+              ]
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "deceleration_mps2": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "duration_s",
+            "deceleration_mps2"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "coturnleft",
+                "coturnright"
+              ]
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "rate_dps": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "transition_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "duration_s",
+            "rate_dps",
+            "transition_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "8turn",
+                "sturn"
+              ]
+            },
+            "rate_dps": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "transition_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "rate_dps",
+            "transition_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "climb",
+                "descent"
+              ]
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "rate_dps": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "uniform_s": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "duration_s",
+            "rate_dps",
+            "uniform_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "user"
+              ]
+            },
+            "duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "rate_dps": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "acceleration_mps2": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "type",
+            "duration_s",
+            "rate_dps",
+            "acceleration_mps2"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "trajectory": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sampling": {
+          "type": "object",
+          "properties": {
+            "imu_hz": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "imu_hz"
+          ],
+          "additionalProperties": false
+        },
+        "initial": {
+          "$ref": "#/$defs/initial"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/segment"
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "id",
+              "segments"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "description",
+        "sampling",
+        "initial",
+        "stages"
+      ],
+      "additionalProperties": false
+    },
+    "init_params": {
+      "type": "object",
+      "properties": {
+        "Freq_IMU": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "Freq_timeupdate": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "Freq_meaupdate": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "Freq_master_update": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "Duration_CA": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "Duration_FA": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "Duration_TA": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "level_arm_reciver": {
+          "const": [
+            0,
+            0,
+            0
+          ]
+        },
+        "level_arm_master": {
+          "const": [
+            0,
+            0,
+            0
+          ]
+        },
+        "AlignMode": {
+          "enum": [
+            "all_external",
+            "yaw_external",
+            "coarse",
+            "coarse_fine",
+            "external_fine",
+            "transfer"
+          ]
+        },
+        "Imu_Data_Mode": {
+          "enum": [
+            "fur",
+            "rfu",
+            "frd",
+            "ubr",
+            "dfr"
+          ]
+        },
+        "Fix_mode": {
+          "enum": [
+            "vp",
+            "avp",
+            "avped",
+            "adaptive"
+          ]
+        },
+        "Gps_Data_Mode": {
+          "enum": [
+            "enu",
+            "ecef",
+            "pxyz_venu",
+            "blh_vxyz"
+          ]
+        },
+        "Pulse_Data_Trigger_Mode": {
+          "enum": [
+            "external",
+            "internal"
+          ]
+        }
+      },
+      "required": [
+        "Freq_IMU",
+        "Freq_timeupdate",
+        "Freq_meaupdate",
+        "Freq_master_update",
+        "Duration_CA",
+        "Duration_FA",
+        "Duration_TA",
+        "level_arm_reciver",
+        "level_arm_master",
+        "AlignMode",
+        "Imu_Data_Mode",
+        "Fix_mode",
+        "Gps_Data_Mode",
+        "Pulse_Data_Trigger_Mode"
+      ],
+      "additionalProperties": false
+    },
+    "initial_input": {
+      "type": "object",
+      "properties": {
+        "avp": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "const": "trajectory_initial"
+                }
+              },
+              "required": [
+                "source"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "const": "explicit"
+                },
+                "value": {
+                  "$ref": "#/$defs/initial"
+                }
+              },
+              "required": [
+                "source",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "origin": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "const": "trajectory_initial"
+                },
+                "azimuth_deg": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "source",
+                "azimuth_deg"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "const": "explicit"
+                },
+                "latitude_deg": {
+                  "type": "number",
+                  "exclusiveMinimum": -90,
+                  "exclusiveMaximum": 90
+                },
+                "longitude_deg": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "altitude_m": {
+                  "type": "number"
+                },
+                "azimuth_deg": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "source",
+                "latitude_deg",
+                "longitude_deg",
+                "altitude_m",
+                "azimuth_deg"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "avp",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "control": {
+      "type": "object",
+      "properties": {
+        "after_alignment": {
+          "enum": [
+            "sins",
+            "integrated",
+            "presins"
+          ]
+        },
+        "switches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "time_basis": {
+                "enum": [
+                  "global",
+                  "alignment_end"
+                ]
+              },
+              "at_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "mode": {
+                "enum": [
+                  "sins",
+                  "integrated",
+                  "presins"
+                ]
+              }
+            },
+            "required": [
+              "time_basis",
+              "at_s",
+              "mode"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "after_alignment",
+        "switches"
+      ],
+      "additionalProperties": false
+    },
+    "experiments": {
+      "type": "object",
+      "properties": {
+        "zero": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "additionalProperties": false
+        },
+        "typical": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "additionalProperties": false
+        },
+        "monte_carlo": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "runs": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "runs"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "zero",
+        "typical",
+        "monte_carlo"
+      ],
+      "additionalProperties": false
+    },
+    "model_1_n": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "uniform"
+            },
+            "low": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "high": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "low",
+            "high"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "gaussian"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "markov1"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "correlation_trials": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma",
+            "correlation_trials"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "markov2"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "correlation_trials": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma",
+            "correlation_trials"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "model_3_n": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "uniform"
+            },
+            "low": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "high": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "low",
+            "high"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "gaussian"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "markov1"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "correlation_trials": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma",
+            "correlation_trials"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "markov2"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "correlation_trials": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma",
+            "correlation_trials"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "model_3_t": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "uniform"
+            },
+            "low": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "high": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "low",
+            "high"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "gaussian"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "markov1"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "correlation_s": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma",
+            "correlation_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+            },
+            "type": {
+              "const": "markov2"
+            },
+            "mean": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "sigma": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "correlation_s": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "mean",
+            "sigma",
+            "correlation_s"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "gyro_white_psd": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+        },
+        "type": {
+          "const": "white_psd"
+        },
+        "psd": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "psd_unit": {
+          "const": "rad^2/s"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "psd",
+        "psd_unit"
+      ],
+      "additionalProperties": false
+    },
+    "accel_white_psd": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+        },
+        "type": {
+          "const": "white_psd"
+        },
+        "psd": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "psd_unit": {
+          "const": "m^2/s^3"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "psd",
+        "psd_unit"
+      ],
+      "additionalProperties": false
+    },
+    "error": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "imu.gyro_additive"
+            },
+            "unit": {
+              "const": "deg/h"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "n"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_n"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "imu.gyro_additive"
+            },
+            "unit": {
+              "const": "deg/h"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "t"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/model_3_t"
+                  },
+                  {
+                    "$ref": "#/$defs/gyro_white_psd"
+                  }
+                ]
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "imu.accel_additive"
+            },
+            "unit": {
+              "const": "m/s^2"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "n"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_n"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "imu.accel_additive"
+            },
+            "unit": {
+              "const": "m/s^2"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "t"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/model_3_t"
+                  },
+                  {
+                    "$ref": "#/$defs/accel_white_psd"
+                  }
+                ]
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "imu.mounting"
+            },
+            "unit": {
+              "const": "arcmin"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "n"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_n"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "imu.flexure"
+            },
+            "unit": {
+              "const": "arcmin"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "t"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_t"
+              },
+              "minItems": 0
+            },
+            "active_until_s": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "master.delay"
+            },
+            "unit": {
+              "const": "s"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "axis": {
+              "const": "n"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_1_n",
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "type": {
+                          "const": "uniform"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "low": {
+                          "items": {
+                            "minimum": 0
+                          }
+                        },
+                        "high": {
+                          "items": {
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "master.velocity"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "n"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_n"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "master.velocity"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "t"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_t"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "gnss.velocity"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "n"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_n"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "gnss.velocity"
+            },
+            "unit": {
+              "const": "m/s"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "t"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_t"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "gnss.position"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "n"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_n"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target": {
+              "const": "gnss.position"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "typical": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "axis": {
+              "const": "t"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/model_3_t"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "unit",
+            "typical",
+            "axis",
+            "models"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "instance": {
+      "type": "object",
+      "properties": {
+        "trajectory": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+        },
+        "init_params": {
+          "$ref": "#/$defs/init_params"
+        },
+        "initial_input": {
+          "$ref": "#/$defs/initial_input"
+        },
+        "control": {
+          "$ref": "#/$defs/control"
+        },
+        "errors": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/error"
+          },
+          "minProperties": 0
+        },
+        "experiments": {
+          "$ref": "#/$defs/experiments"
+        }
+      },
+      "required": [
+        "trajectory",
+        "init_params",
+        "initial_input",
+        "control",
+        "errors",
+        "experiments"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

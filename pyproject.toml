@@ -1,21 +1,17 @@
 [project]
 name = "sins-gnss-feasibility"
 version = "0.1.0"
-description = "Configuration-driven SINS/GNSS feasibility and Monte Carlo toolchain"
+description = "SINS/GNSS configuration contract and PSINS mathematical core"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-  "matplotlib>=3.9",
   "numpy>=2.1",
-  "pyyaml>=6.0.2",
 ]
-
-[project.scripts]
-sins-feas = "sins_feas.cli:main"
 
 [dependency-groups]
 dev = [
-    "ipykernel>=7.3.0",
+    "jsonschema>=4.23",
     "pytest>=8.3",
+    "pyyaml>=6.0.3",
     "ruff>=0.9",
 ]
 

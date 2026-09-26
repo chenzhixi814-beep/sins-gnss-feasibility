@@ -1,18 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 import numpy as np
-
-from .input_notebook import write_input_plot_notebook
 
 RE = 6_378_137.0
 FLATTENING = 1.0 / 298.257
 E2 = 2 * FLATTENING - FLATTENING**2
 WIE = 7.2921151467e-5
-G0 = 9.7803267714
 EARTH_G0 = 9.7803267715
 D2R = np.pi / 180.0
 
@@ -187,16 +183,17 @@ def normalize_attitude(attitude: np.ndarray) -> np.ndarray:
     ))
 
 
-def simulate_trajectory(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def simulate_trajectory(
+    initial: dict[str, Any], segments: list[dict[str, Any]], imu_hz: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return ideal IMU increments, AVP truth and integer segment IDs."""
-    trajectory, hz = config["trajectory"], int(config["sampling"]["imu_hz"])
+    hz = int(imu_hz)
     dt = 1.0 / hz
-    initial = trajectory["initial"]
     att = np.radians(np.asarray(initial["attitude_deg"], float))
     vn = np.asarray(initial["velocity_enu_mps"], float)
     pos = np.array([np.radians(initial["latitude_deg"]), np.radians(initial["longitude_deg"]),
                     float(initial["altitude_m"])])
-    segments = expand_segments(trajectory["segments"], float(np.linalg.norm(vn)))
+    segments = expand_segments(segments, float(np.linalg.norm(vn)))
     imu_rows: list[np.ndarray] = []
     truth_rows: list[np.ndarray] = []
     segment_ids: list[int] = []
@@ -245,63 +242,3 @@ def simulate_trajectory(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray,
     truth = np.asarray(truth_rows)
     truth[:, :3] = normalize_attitude(truth[:, :3])
     return np.asarray(imu_rows), truth, np.asarray(segment_ids, dtype=int)
-
-
-def inject_errors(imu: np.ndarray, truth: np.ndarray, config: dict[str, Any], seed: int
-                  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    errors = config.get("errors", {})
-    rng = np.random.default_rng(seed)
-    dt = 1.0 / int(config["sampling"]["imu_hz"])
-    result = imu.copy()
-    imu_cfg = errors.get("imu", {})
-    gyro_bias = np.radians(np.asarray(imu_cfg.get("gyro_bias_dph", [0, 0, 0]), float)) / 3600
-    accel_bias = np.asarray(imu_cfg.get("accel_bias_mg", [0, 0, 0]), float) * G0 * 1e-3
-    gyro_sf = np.asarray(imu_cfg.get("gyro_scale_ppm", [0, 0, 0]), float) * 1e-6
-    accel_sf = np.asarray(imu_cfg.get("accel_scale_ppm", [0, 0, 0]), float) * 1e-6
-    gyro_arw = np.radians(np.asarray(imu_cfg.get("gyro_arw_deg_sqrt_h", [0, 0, 0]), float)) / 60
-    accel_vrw = np.asarray(imu_cfg.get("accel_vrw_mps_sqrt_h", [0, 0, 0]), float) / 60
-    result[:, :3] = result[:, :3] * (1 + gyro_sf) + gyro_bias * dt
-    result[:, 3:6] = result[:, 3:6] * (1 + accel_sf) + accel_bias * dt
-    result[:, :3] += rng.normal(size=(len(result), 3)) * gyro_arw * np.sqrt(dt)
-    result[:, 3:6] += rng.normal(size=(len(result), 3)) * accel_vrw * np.sqrt(dt)
-    flex_arcmin = np.asarray(imu_cfg.get("flexure_arcmin", [0, 0, 0]), float)
-    if np.any(flex_arcmin):
-        flex = np.radians(flex_arcmin / 60)
-        rot = _rotvec_to_matrix(flex)
-        result[:, :3] = result[:, :3] @ rot.T
-        result[:, 3:6] = result[:, 3:6] @ rot.T
-    imu_delay = round(float(imu_cfg.get("delay_s", 0)) / dt)
-    if imu_delay > 0:
-        result[imu_delay:, :6] = result[:-imu_delay, :6]
-        result[:imu_delay, :6] = result[0, :6]
-    gnss = np.c_[truth[:, 6:9], truth[:, 3:6], truth[:, 9]].copy()
-    gnss_cfg = errors.get("gnss", {})
-    pos_sigma = np.asarray(gnss_cfg.get("position_sigma_m", [0, 0, 0]), float)
-    vel_sigma = np.asarray(gnss_cfg.get("velocity_sigma_mps", [0, 0, 0]), float)
-    lat = truth[:, 6]
-    meters = rng.normal(size=(len(gnss), 3)) * pos_sigma
-    gnss[:, 0] += meters[:, 1] / RE
-    gnss[:, 1] += meters[:, 0] / (RE * np.cos(lat))
-    gnss[:, 2] += meters[:, 2]
-    gnss[:, 3:6] += rng.normal(size=(len(gnss), 3)) * vel_sigma
-    master = truth.copy()
-    master_cfg = errors.get("master", {})
-    master[:, :3] += np.radians(rng.normal(size=(len(master), 3)) * np.asarray(
-        master_cfg.get("attitude_sigma_deg", [0, 0, 0]), float))
-    master[:, 3:6] += rng.normal(size=(len(master), 3)) * np.asarray(
-        master_cfg.get("velocity_sigma_mps", [0, 0, 0]), float)
-    return result, gnss, master
-
-
-def save_generated(directory: Path, imu: np.ndarray, truth: np.ndarray, gnss: np.ndarray,
-                   master: np.ndarray, segment_ids: np.ndarray) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
-    np.savetxt(directory / "imu.tsv", imu, delimiter="\t", fmt="%.15g",
-               header="dtheta_x\tdtheta_y\tdtheta_z\tdv_x\tdv_y\tdv_z\ttime_s", comments="")
-    np.savetxt(directory / "truth.tsv", np.c_[truth, segment_ids], delimiter="\t", fmt="%.15g",
-               header="pitch_rad\troll_rad\tyaw_rad\tve\tvn\tvu\tlat_rad\tlon_rad\talt_m\ttime_s\tsegment_id", comments="")
-    np.savetxt(directory / "gnss.tsv", gnss, delimiter="\t", fmt="%.15g",
-               header="lat_rad\tlon_rad\talt_m\tve\tvn\tvu\ttime_s", comments="")
-    np.savetxt(directory / "master.tsv", master, delimiter="\t", fmt="%.15g",
-               header="pitch_rad\troll_rad\tyaw_rad\tve\tvn\tvu\tlat_rad\tlon_rad\talt_m\ttime_s", comments="")
-    write_input_plot_notebook(directory)

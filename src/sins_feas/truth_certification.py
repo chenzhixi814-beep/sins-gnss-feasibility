@@ -18,11 +18,12 @@ from .trajectory import (
 )
 
 
-def reference_simulate(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def reference_simulate(
+    initial: dict[str, Any], segments: list[dict[str, Any]], imu_hz: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Literal, deliberately separate translation of ``trjsimu.m`` for certification."""
-    hz = int(config["sampling"]["imu_hz"])
+    hz = int(imu_hz)
     ts = 1.0 / hz
-    initial = config["trajectory"]["initial"]
     att = np.radians(np.asarray(initial["attitude_deg"], dtype=float))
     vn = np.asarray(initial["velocity_enu_mps"], dtype=float).copy()
     pos = np.array(
@@ -32,7 +33,7 @@ def reference_simulate(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, 
             float(initial["altitude_m"]),
         ]
     )
-    segments = expand_segments(config["trajectory"]["segments"], np.linalg.norm(vn))
+    segments = expand_segments(segments, np.linalg.norm(vn))
     damping = 1.0 - np.exp(-ts / 5.0)
     eth = earth(pos, vn)
     previous_cbn = attitude_matrix(att).T
@@ -83,10 +84,13 @@ def reference_simulate(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, 
     return np.asarray(imu), truth, np.asarray(identifiers, dtype=int)
 
 
-def certify_trajectory(config: dict[str, Any], tolerance: float = 2e-12) -> dict[str, Any]:
+def certify_trajectory(
+    initial: dict[str, Any], segments: list[dict[str, Any]], imu_hz: int,
+    tolerance: float = 2e-12,
+) -> dict[str, Any]:
     """Compare production output with the separate PSINS equation translation."""
-    actual = simulate_trajectory(config)
-    reference = reference_simulate(config)
+    actual = simulate_trajectory(initial, segments, imu_hz)
+    reference = reference_simulate(initial, segments, imu_hz)
     imu_error = float(np.max(np.abs(actual[0] - reference[0])))
     avp_error = float(np.max(np.abs(actual[1] - reference[1])))
     ids_equal = bool(np.array_equal(actual[2], reference[2]))

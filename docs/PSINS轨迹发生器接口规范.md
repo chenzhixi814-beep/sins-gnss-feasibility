@@ -1,99 +1,63 @@
-# PSINS 轨迹发生器接口规范
+# PSINS 轨迹数学核心
 
-## 1. 唯一入口
+本模块提供内存中的理想轨迹数学，不读取配置文件、不注入误差、不写运行产物。
+[新配置契约](通用仿真配置接口规范.md) 的阶段编排、跨字段校验和执行适配尚未实现。
 
-所有新论证任务通过版本化 YAML 调用统一轨迹发生器：
+## 函数与单位
 
-```bash
-uv run sins-feas generate-trajectory configs/trajectory.yaml
-```
+[src/sins_feas/trajectory.py](../src/sins_feas/trajectory.py) 提供：
 
-需要固定输出位置时：
+- `expand_segments(segments, initial_speed)`：将运动段展开为 `Segment` 列表；
+  `wat` 为 `[duration, initial_speed, wx, wy, wz, ax, ay, az]`，单位为 s、m/s、rad/s、m/s²。
+- `simulate_trajectory(initial, segments, imu_hz)`：返回 `(imu, truth, segment_ids)`。
+- `attitude_matrix(att)`：PSINS 3-1-2 姿态矩阵，从机体系到 ENU；输入 rad。
+- `normalize_attitude(attitude)`：按 `iatt2c.m` 将 pitch 归一到 ±π/2，roll/yaw 到 ±π。
+- `earth(position, velocity)`：椭球曲率、地球/运输角速度和重力计算；位置为 rad、rad、m，速度为 ENU m/s。
 
-```bash
-uv run sins-feas generate-trajectory configs/trajectory.yaml --output runs/manual_reference
-```
+`initial` 显式提供 `attitude_deg`（pitch、roll、yaw）、`velocity_enu_mps`、
+`latitude_deg`、`longitude_deg`、`altitude_m`。`imu_hz` 为正整数 Hz。
+调用者负责提供有效、有限、维度正确的输入和至少一个有效采样点；核心不承担完整配置校验。
 
-`--output` 目标必须是尚不存在的目录，禁止覆盖历史证据。当前接口版本为
-`psins-trajectory-v1`。
-
-`configs/trajectory.yaml` 是包含 `8turn` 的 MATLAB 一致性认证案例；
-`configs/fixed_continuous_trajectory.yaml` 是既有 300 秒固定误差论证的任务轨迹。
-两者使用同一接口和同一发生器；不应为了更换工况而修改发生器公式。
-
-## 2. 与 MATLAB/PSINS 的一一映射
-
-| YAML | MATLAB/PSINS | 单位 |
-| --- | --- | --- |
-| `sampling.imu_hz` | `ts = 1/imu_hz` | Hz / s |
-| `trajectory.initial.attitude_deg` | `avp0(1:3)` | deg，顺序 `[pitch,roll,yaw]` |
-| `trajectory.initial.velocity_enu_mps` | `avp0(4:6)` | m/s，顺序 `[VE,VN,VU]` |
-| `latitude_deg, longitude_deg, altitude_m` | `avp0(7:9)` | deg, deg, m |
-| `trajectory.segments[]` | 逐条 `trjsegment(...)` | 见下文 |
-| Python `simulate_trajectory()` | MATLAB `trjsimu(...)` | 双精度 |
-
-Python 实现逐公式复现 `trjsegment.m`、`trjsimu.m`、`a2mat.m`、`earth.m` 和
-`iatt2c.m`。包括段首速度、匀速段阻尼、中点椭球更新、姿态更新、圆锥/划船逆补偿和
-连续角输出归一化。不允许为某个任务另写固定地球半径、自定义位置积分或自定义 IMU
-反演代替该接口。
-
-## 3. 配置结构
-
-```yaml
-version: psins-trajectory-v1
-output:
-  name: psins_trajectory
-  root: runs
-sampling:
-  imu_hz: 200
-trajectory:
-  initial:
-    attitude_deg: [0, 0, 0]
-    velocity_enu_mps: [0, 0, 0]
-    latitude_deg: 30
-    longitude_deg: 120
-    altitude_m: 9000
-  segments:
-    - {type: uniform, duration_s: 0.005}
-    - {type: accelerate, duration_s: 10, acceleration_mps2: 97.803267714}
-    - {type: 8turn, rate_dps: 1, transition_s: 10}
-```
-
-根配置仅允许 `version`、`output`、`sampling` 和 `trajectory`；初始状态必须完整给出。
-未支持的段类型、非有限数值、维度错误和无有效采样点的段会直接拒绝，不进行默认补值。
-
-## 4. `trjsegment` 配置
+## 运动段
 
 - `uniform`：`duration_s`。
 - `accelerate` / `deaccelerate`：`duration_s`, `acceleration_mps2`。
-- `headup` / `headdown` / `turnleft` / `turnright` / `rollleft` / `rollright`：
-  `duration_s`, `rate_dps`。
+- `headup` / `headdown` / `turnleft` / `turnright` / `rollleft` / `rollright`：`duration_s`, `rate_dps`。
 - `static`：`duration_s`, `deceleration_mps2`。
 - `coturnleft` / `coturnright`：`duration_s`, `rate_dps`, `transition_s`。
 - `8turn` / `sturn`：`rate_dps`, `transition_s`；持续时间由 PSINS 规则展开。
 - `climb` / `descent`：`duration_s`, `rate_dps`, `uniform_s`。
 - `user`：`duration_s`, 三轴 `rate_dps`, 三轴 `acceleration_mps2`。
 
-字段含义和符号与 `trjsegment.m` 一致。`rate_dps` 是轨迹系角速度，不是欧拉角目标值；
-`acceleration_mps2` 是轨迹系加速度。复合段展开后的每一个 `wat` 行都会写入运行产物。
+字段含义和符号对应 `trjsegment.m`。角速度和加速度定义在轨迹系。
+段首速度跨段传递，复合段展开后按每行 `round(duration * imu_hz)` 采样。
 
-## 5. 固定输出
+## 数组与公式
 
-每次生成新目录，包含：
+| 返回值 | 形状 | 列与单位 |
+| --- | --- | --- |
+| imu | N×7 | 三轴角增量 rad、三轴速度增量 m/s、时间 s |
+| truth | N×10 | pitch/roll/yaw rad、VE/VN/VU m/s、lat/lon rad、alt m、时间 s |
+| segment_ids | N | 从 1 开始的展开段编号 |
 
-- `trajectory_config.yaml`：本次实际配置快照。
-- `expanded_wat.tsv`：展开后的 PSINS `wat` 行及段类型。
-- `truth_avp.tsv`：`[pitch,roll,yaw,VE,VN,VU,lat,lon,alt,time]`。
-- `truth_imu.tsv`：三轴角增量、三轴速度增量和时间。
-- `segment_ids.tsv`：每拍对应的展开段编号。
-- `metadata.json`：版本、参考实现、样本数、时间范围和文件 SHA-256。
+时间从 `1/imu_hz` 开始，跨段连续，不包含 t=0 行。初态由调用者保存。
+新契约需要的 t=0 真值及阶段适配不由此核心自动生成。
 
-IMU 文件保存每拍增量，不是 rad/s 和 m/s² 速率。姿态和经纬度为 rad，速度为
-m/s，高度为 m。
+实现保留 `trjsegment.m`、`trjsimu.m`、`a2mat.m`、`earth.m`、`iatt2c.m` 的数学：
+匀速段阻尼、中点椭球更新、姿态更新、圆锥/划船逆补偿和姿态归一化。
+不得通过修改这些公式或暗加误差去贴合导航输出。
 
-## 6. MATLAB 一致性验收
+## 核验
 
-参考 MATLAB 必须只调用原生 `trjsegment` 和 `trjsimu`，并导出 `trj.avp` 与
-`trj.imu`。对比时要求行数、时间轴和列顺序完全一致，然后逐元素比较。当前
-`configs/trajectory.yaml` 对应的 Windows MATLAB 参考共 212001 拍；实测 AVP 和 IMU
-的最大差分别为 `5.1e-11` 和 `7.3e-16`，属于双精度舍入范围。
+[truth_certification.py](../src/sins_feas/truth_certification.py) 中
+`reference_simulate(initial, segments, imu_hz)` 使用单独的积分公式翻译；
+`certify_trajectory(initial, segments, imu_hz, tolerance=2e-12)` 返回通过状态、
+样本数、IMU/AVP 最大绝对差和段编号一致性。参考翻译共享地球、姿态及运动段数学，
+不能将该比较视为完全独立的物理真值证明。
+
+`make test` 覆盖运动段、样本维数、连续时间轴、角度归一化与公式比较。
+[MATLAB 测试夹具](../tests/fixtures/matlab_trajectory.json) 描述 200 Hz、212001 拍案例。
+测试只读加载 `demo_windows/project-PSINS/demos/reference/` 中的
+`reference_truth_avp.csv` 和 `reference_imu.csv`，任一缺失均明确跳过。
+AVP 和 IMU 逐元素绝对容差分别为 `1e-10` 和 `1e-12`。
+核验只用于保留核心的回归，不产生导航仿真或工程精度结论。

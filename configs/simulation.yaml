@@ -1,0 +1,420 @@
+# 接口设计阶段，运行支持待实现；不能传入现有 CLI。
+# Schema: ../schemas/simulation.schema.json；字段手册见 docs/通用仿真配置接口规范.md。
+# ID 均为本地名称；禁止 YAML 重复键、锚点、合并键和脚本表达式。
+version: simulation-config-v2
+simulation:
+  id: example
+  description: 接口设计示例：多轨迹、多实例、三类实验；运行支持待实现
+  base_seed: 20260926
+trajectories:
+  maneuver:
+    description: 静止后加速和转弯；阶段不控制对准
+    sampling:
+      imu_hz: 200
+    initial:
+      attitude_deg: [0, 0, 0]
+      velocity_enu_mps: [0, 0, 0]
+      latitude_deg: 30
+      longitude_deg: 120
+      altitude_m: 9000
+    stages:
+    - id: settle
+      segments:
+      - type: uniform
+        duration_s: 25
+    - id: maneuvering
+      segments:
+      - type: accelerate
+        duration_s: 10
+        acceleration_mps2: 1
+      - type: turnleft
+        duration_s: 20
+        rate_dps: 1
+      - type: uniform
+        duration_s: 10
+  stationary:
+    description: 独立静止轨迹
+    sampling:
+      imu_hz: 200
+    initial:
+      attitude_deg: [0, 0, 0]
+      velocity_enu_mps: [0, 0, 0]
+      latitude_deg: 30
+      longitude_deg: 120
+      altitude_m: 9000
+    stages:
+    - id: hold
+      segments:
+      - type: uniform
+        duration_s: 65
+instances:
+  combined:
+    trajectory: maneuver
+    init_params:
+      Freq_IMU: 200
+      Freq_timeupdate: 200
+      Freq_meaupdate: 10
+      Freq_master_update: 25
+      Duration_CA: 5
+      Duration_FA: 10
+      Duration_TA: 20
+      level_arm_reciver: [0, 0, 0]
+      level_arm_master: [0, 0, 0]
+      AlignMode: all_external
+      Imu_Data_Mode: rfu
+      Fix_mode: vp
+      Gps_Data_Mode: enu
+      Pulse_Data_Trigger_Mode: external
+    initial_input:
+      avp:
+        source: trajectory_initial
+      origin:
+        source: trajectory_initial
+        azimuth_deg: 0
+    control:
+      after_alignment: integrated
+      switches:
+      - time_basis: alignment_end
+        at_s: 30
+        mode: sins
+    errors:
+      gyro_repeatability:
+        enabled: true
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0.1, -0.1, 0.1]
+        axis: n
+        models:
+        - id: gaussian_component
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [0.1, 0.1, 0.1]
+      gyro_stability:
+        enabled: true
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0.02, 0.02, 0.02]
+        axis: t
+        models:
+        - id: slow
+          type: markov1
+          mean: [0, 0, 0]
+          sigma: [0.02, 0.02, 0.02]
+          correlation_s: [100, 100, 100]
+      gyro_arw:
+        enabled: true
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0, 0, 0]
+        axis: t
+        models:
+        - id: white
+          type: white_psd
+          psd: [8.46159499407524e-12, 8.46159499407524e-12, 8.46159499407524e-12]
+          psd_unit: rad^2/s
+      accel_repeatability:
+        enabled: true
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0.000980665, -0.000980665, 0.000980665]
+        axis: n
+        models:
+        - id: gaussian_component
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [0.000980665, 0.000980665, 0.000980665]
+      accel_stability:
+        enabled: true
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0.000196133, 0.000196133, 0.000196133]
+        axis: t
+        models:
+        - id: slow
+          type: markov1
+          mean: [0, 0, 0]
+          sigma: [0.000196133, 0.000196133, 0.000196133]
+          correlation_s: [100, 100, 100]
+      accel_vrw:
+        enabled: true
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0, 0, 0]
+        axis: t
+        models:
+        - id: white
+          type: white_psd
+          psd: [2.77777777777778e-8, 2.77777777777778e-8, 2.77777777777778e-8]
+          psd_unit: m^2/s^3
+      slave_mounting:
+        enabled: true
+        target: imu.mounting
+        unit: arcmin
+        typical: [66, 77, 88]
+        axis: n
+        models:
+        - id: fixed_installation
+          type: gaussian
+          mean: [66, 77, 88]
+          sigma: [0, 0, 0]
+      slave_flexure:
+        enabled: true
+        target: imu.flexure
+        unit: arcmin
+        typical: [0, 0, 0]
+        axis: t
+        active_until_s: 120
+        models:
+        - id: second_order_flexure
+          type: markov2
+          mean: [0, 0, 0]
+          sigma: [10, 10, 10]
+          correlation_s: [0.5, 0.4, 10]
+      master_velocity:
+        enabled: true
+        target: master.velocity
+        unit: m/s
+        typical: [0.1, 0, 0]
+        axis: t
+        models:
+        - id: white
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [0.1, 0.1, 0.1]
+      master_latency:
+        enabled: true
+        target: master.delay
+        unit: s
+        typical: [0.02]
+        axis: n
+        models:
+        - id: bounded
+          type: uniform
+          low: [0.01]
+          high: [0.03]
+      gnss_velocity:
+        enabled: true
+        target: gnss.velocity
+        unit: m/s
+        typical: [0.1, 0, 0]
+        axis: t
+        models:
+        - id: white
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [0.1, 0.1, 0.1]
+      gnss_position:
+        enabled: true
+        target: gnss.position
+        unit: m
+        typical: [1, 0, 0]
+        axis: t
+        models:
+        - id: white
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [1, 1, 1]
+    experiments:
+      zero:
+        enabled: true
+      typical:
+        enabled: true
+      monte_carlo:
+        enabled: true
+        runs: 100
+  transfer:
+    trajectory: maneuver
+    init_params:
+      Freq_IMU: 200
+      Freq_timeupdate: 200
+      Freq_meaupdate: 10
+      Freq_master_update: 25
+      Duration_CA: 5
+      Duration_FA: 10
+      Duration_TA: 20
+      level_arm_reciver: [0, 0, 0]
+      level_arm_master: [0, 0, 0]
+      AlignMode: transfer
+      Imu_Data_Mode: rfu
+      Fix_mode: vp
+      Gps_Data_Mode: enu
+      Pulse_Data_Trigger_Mode: external
+    initial_input:
+      avp:
+        source: trajectory_initial
+      origin:
+        source: trajectory_initial
+        azimuth_deg: 0
+    control:
+      after_alignment: integrated
+      switches:
+      - time_basis: alignment_end
+        at_s: 30
+        mode: sins
+    errors:
+      gyro_additive:
+        enabled: true
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0.1, 0, 0]
+        axis: n
+        models:
+        - id: repeatability
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [0.1, 0.1, 0.1]
+      accel_additive:
+        enabled: true
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0.000980665, 0, 0]
+        axis: n
+        models:
+        - id: repeatability
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [0.000980665, 0.000980665, 0.000980665]
+      slave_mounting:
+        enabled: true
+        target: imu.mounting
+        unit: arcmin
+        typical: [66, 77, 88]
+        axis: n
+        models:
+        - id: fixed_installation
+          type: gaussian
+          mean: [66, 77, 88]
+          sigma: [0, 0, 0]
+      slave_flexure:
+        enabled: true
+        target: imu.flexure
+        unit: arcmin
+        typical: [0, 0, 0]
+        axis: t
+        active_until_s: 120
+        models:
+        - id: second_order_flexure
+          type: markov2
+          mean: [0, 0, 0]
+          sigma: [10, 10, 10]
+          correlation_s: [0.5, 0.4, 10]
+      master_latency:
+        enabled: true
+        target: master.delay
+        unit: s
+        typical: [0.02]
+        axis: n
+        models:
+        - id: bounded
+          type: uniform
+          low: [0.01]
+          high: [0.03]
+      master_velocity:
+        enabled: true
+        target: master.velocity
+        unit: m/s
+        typical: [0.1, 0, 0]
+        axis: t
+        models:
+        - id: white
+          type: gaussian
+          mean: [0, 0, 0]
+          sigma: [0.1, 0.1, 0.1]
+    experiments:
+      zero:
+        enabled: true
+      typical:
+        enabled: true
+      monte_carlo:
+        enabled: true
+        runs: 100
+  single_typical:
+    trajectory: maneuver
+    init_params:
+      Freq_IMU: 200
+      Freq_timeupdate: 200
+      Freq_meaupdate: 10
+      Freq_master_update: 25
+      Duration_CA: 5
+      Duration_FA: 10
+      Duration_TA: 20
+      level_arm_reciver: [0, 0, 0]
+      level_arm_master: [0, 0, 0]
+      AlignMode: all_external
+      Imu_Data_Mode: rfu
+      Fix_mode: vp
+      Gps_Data_Mode: enu
+      Pulse_Data_Trigger_Mode: external
+    initial_input:
+      avp:
+        source: trajectory_initial
+      origin:
+        source: trajectory_initial
+        azimuth_deg: 0
+    control:
+      after_alignment: integrated
+      switches:
+      - time_basis: alignment_end
+        at_s: 30
+        mode: sins
+    errors:
+      gyro_only:
+        enabled: true
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0.1, 0, 0]
+        axis: n
+        models: []
+    experiments:
+      zero:
+        enabled: true
+      typical:
+        enabled: true
+      monte_carlo:
+        enabled: false
+  stationary_reference:
+    trajectory: stationary
+    init_params:
+      Freq_IMU: 200
+      Freq_timeupdate: 200
+      Freq_meaupdate: 10
+      Freq_master_update: 25
+      Duration_CA: 5
+      Duration_FA: 10
+      Duration_TA: 20
+      level_arm_reciver: [0, 0, 0]
+      level_arm_master: [0, 0, 0]
+      AlignMode: all_external
+      Imu_Data_Mode: rfu
+      Fix_mode: vp
+      Gps_Data_Mode: enu
+      Pulse_Data_Trigger_Mode: external
+    initial_input:
+      avp:
+        source: explicit
+        value:
+          attitude_deg: [0, 0, 0]
+          velocity_enu_mps: [0, 0, 0]
+          latitude_deg: 30
+          longitude_deg: 120
+          altitude_m: 9000
+      origin:
+        source: explicit
+        latitude_deg: 30
+        longitude_deg: 120
+        altitude_m: 9000
+        azimuth_deg: 0
+    control:
+      after_alignment: sins
+      switches:
+      - time_basis: global
+        at_s: 40
+        mode: integrated
+    errors: {}
+    experiments:
+      zero:
+        enabled: true
+      typical:
+        enabled: false
+      monte_carlo:
+        enabled: false

@@ -1,10 +1,6 @@
-
-import json
-
 import numpy as np
 
-from sins_feas.input_notebook import NOTEBOOK_NAME
-from sins_feas.trajectory import expand_segments, inject_errors, save_generated, simulate_trajectory
+from sins_feas.trajectory import expand_segments, simulate_trajectory
 from sins_feas.truth_certification import certify_trajectory
 
 
@@ -74,45 +70,28 @@ def test_psins_formula_certification_covers_dynamic_and_angle_wrapping():
             ],
         },
     }
-    result = certify_trajectory(cfg)
+    result = certify_trajectory(cfg["trajectory"]["initial"], cfg["trajectory"]["segments"], 20)
     assert result["passed"]
-    _, truth, _ = simulate_trajectory(cfg)
+    _, truth, _ = simulate_trajectory(
+        cfg["trajectory"]["initial"], cfg["trajectory"]["segments"], cfg["sampling"]["imu_hz"]
+    )
     assert np.all(np.abs(truth[:, 0]) <= np.pi / 2)
     assert np.all(np.abs(truth[:, 1:3]) <= np.pi)
 
 
-def test_simulation_dimensions_and_seed_reproducibility(tmp_path):
+def test_simulation_dimensions_and_continuous_time():
     cfg = {
         "sampling": {"imu_hz": 10},
         "trajectory": {
             "initial": {"attitude_deg": [0, 0, 0], "velocity_enu_mps": [0, 20, 0],
                         "latitude_deg": 30, "longitude_deg": 120, "altitude_m": 100},
-            "segments": [{"type": "uniform", "duration_s": 2}],
+            "segments": [{"type": "uniform", "duration_s": 1}] * 2,
         },
-        "errors": {"imu": {"gyro_arw_deg_sqrt_h": [0.1] * 3},
-                   "gnss": {"position_sigma_m": [1] * 3}},
     }
-    imu, truth, segments = simulate_trajectory(cfg)
-    assert imu.shape == (20, 7) and truth.shape == (20, 10)
-    assert np.all(segments == 1)
-    first = inject_errors(imu, truth, cfg, 123)
-    second = inject_errors(imu, truth, cfg, 123)
-    third = inject_errors(imu, truth, cfg, 124)
-    assert all(np.array_equal(a, b) for a, b in zip(first, second))
-    assert not np.array_equal(first[0], third[0])
-
-    noisy_imu, gnss, master = first
-    save_generated(tmp_path, noisy_imu, truth, gnss, master, segments)
-    notebook = json.loads((tmp_path / NOTEBOOK_NAME).read_text(encoding="utf-8"))
-    code = "".join(
-        "".join(cell["source"])
-        for cell in notebook["cells"]
-        if cell["cell_type"] == "code"
+    imu, truth, segments = simulate_trajectory(
+        cfg["trajectory"]["initial"], cfg["trajectory"]["segments"], cfg["sampling"]["imu_hz"]
     )
-    assert notebook["nbformat"] == 4
-    assert "time_s" in code
-    assert "numeric_columns" in code
-    compile(code, NOTEBOOK_NAME, "exec")
-    assert all((tmp_path / name).exists() for name in (
-        "imu.tsv", "truth.tsv", "gnss.tsv", "master.tsv", NOTEBOOK_NAME
-    ))
+    assert imu.shape == (20, 7) and truth.shape == (20, 10)
+    assert np.array_equal(segments, np.repeat([1, 2], 10))
+    np.testing.assert_allclose(imu[:, -1], np.arange(1, 21) / 10)
+    np.testing.assert_array_equal(imu[:, -1], truth[:, -1])
