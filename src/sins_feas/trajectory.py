@@ -9,10 +9,11 @@ import numpy as np
 from .input_notebook import write_input_plot_notebook
 
 RE = 6_378_137.0
-FLATTENING = 1.0 / 298.257222101
+FLATTENING = 1.0 / 298.257
 E2 = 2 * FLATTENING - FLATTENING**2
-WIE = 7.292115e-5
+WIE = 7.2921151467e-5
 G0 = 9.7803267714
+EARTH_G0 = 9.7803267715
 D2R = np.pi / 180.0
 
 
@@ -76,8 +77,10 @@ def earth(position: np.ndarray, velocity: np.ndarray) -> dict[str, Any]:
     ve_rnh = velocity[0] / rnh
     wnen = np.array([-velocity[1] / rmh, ve_rnh, ve_rnh * sl / cl])
     wnin = wnie + wnen
-    beta, beta1 = 5.27094e-3, 2.32718e-5
-    gl = G0 * (1 + beta * sl * sl - beta1 * (2 * sl * cl) ** 2)
+    m = RE * WIE**2 / EARTH_G0
+    beta = 2.5 * m - FLATTENING - 17.0 / 14.0 * m * FLATTENING
+    beta1 = (5.0 * m * FLATTENING - FLATTENING**2) / 8.0
+    gl = EARTH_G0 * (1 + beta * sl * sl - beta1 * (2 * sl * cl) ** 2)
     hr = height / (RE * (1 - FLATTENING * sl * sl))
     gravity = gl * (1 - 2 * hr - 5 * hr * hr)
     gn = np.array([0.0, 0.0, -gravity])
@@ -226,7 +229,9 @@ def simulate_trajectory(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray,
                                   vn_mid[2]]) * dt / 2.0
             eth = earth(pos + dpos_half, vn_mid)
             pos = pos + dpos_half * 2.0
-            phim = _matrix_to_rotvec(cnb_prev @ cnb.T) + (cnb_prev + cnb.T) @ (eth["wnin"] * dt / 2)
+            phim = _matrix_to_rotvec(cnb_prev @ cnb.T) + (cnb_prev + cnb) @ (
+                eth["wnin"] * dt / 2
+            )
             wm = np.linalg.solve(np.eye(3) + _skew(wm_prev / 12.0), phim)
             dvbm = cnb_prev @ (_rotvec_to_matrix(eth["wnin"] * dt / 2)
                                @ ((an - eth["gcc"]) * dt))

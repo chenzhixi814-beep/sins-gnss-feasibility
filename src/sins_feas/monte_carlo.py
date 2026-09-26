@@ -403,7 +403,12 @@ def generate_trial_inputs(
 
 
 def _reduce_trial(
-    directory: Path, truth: np.ndarray, hz: int, injected: dict[str, Any], navigation_mode: str
+    directory: Path,
+    truth: np.ndarray,
+    hz: int,
+    navigation_seconds: int,
+    injected: dict[str, Any],
+    navigation_mode: str,
 ) -> None:
     nav = np.atleast_1d(
         np.genfromtxt(
@@ -414,14 +419,17 @@ def _reduce_trial(
     if len(ends) != 1:
         raise ValueError(f"expected one alignment_end, got {len(ends)}")
     end = int(ends[0])
-    indices = end + np.arange(1, 301) * hz
+    seconds = np.arange(1, navigation_seconds + 1)
+    indices = end + seconds * hz
     if indices[-1] >= len(nav):
-        raise ValueError("navigation output does not contain 300 complete seconds")
+        raise ValueError(
+            f"navigation output does not contain {navigation_seconds} complete seconds"
+        )
     errors = _errors(nav, truth)[indices]
     biases = np.column_stack(
         [nav[f"inseb_{axis}"] for axis in "xyz"] + [nav[f"insdb_{axis}"] for axis in "xyz"]
     )[indices]
-    data = np.c_[np.arange(1, 301), errors, biases]
+    data = np.c_[seconds, errors, biases]
     _save_table(directory / "navigation_1hz.tsv", data, "time_nav_s\t" + "\t".join(FIELDS))
     endpoint_bias = np.r_[
         [nav[f"inseb_{a}"][end] for a in "xyz"], [nav[f"insdb_{a}"][end] for a in "xyz"]
@@ -440,7 +448,7 @@ def _reduce_trial(
         injected["repeatability_bias_internal"]["accelerometer_m_s2"],
     ]
     rows = []
-    t = np.arange(1, 301, dtype=float)
+    t = seconds.astype(float)
     for index, field in enumerate(FIELDS):
         values = data[:, index + 1]
         rows.append(
@@ -510,7 +518,12 @@ def analyze_monte_carlo(condition_dir: str | Path) -> dict[str, Any]:
     for trial in trial_dirs:
         try:
             data = np.loadtxt(trial / "navigation_1hz.tsv", delimiter="\t", skiprows=1)
-            if data.shape != (300, 16) or not np.isfinite(data).all():
+            if (
+                data.ndim != 2
+                or data.shape[1] != 16
+                or not np.array_equal(data[:, 0], np.arange(1, len(data) + 1))
+                or not np.isfinite(data).all()
+            ):
                 raise ValueError(f"invalid shape/finite state: {data.shape}")
             valid.append((trial, data))
             trial_data = json.loads((trial / "trial.json").read_text())
@@ -531,9 +544,12 @@ def analyze_monte_carlo(condition_dir: str | Path) -> dict[str, Any]:
         return summary
     stack = np.stack([data for _, data in valid])
     stat_names = ("mean", "sample_std", "median", "p05", "p95", "min", "max")
+    sample_count = stack.shape[1]
     stat_arrays = (
         np.mean(stack[:, :, 1:], axis=0),
-        np.std(stack[:, :, 1:], axis=0, ddof=1) if len(valid) > 1 else np.zeros((300, 15)),
+        np.std(stack[:, :, 1:], axis=0, ddof=1)
+        if len(valid) > 1
+        else np.zeros((sample_count, 15)),
         np.median(stack[:, :, 1:], axis=0),
         np.percentile(stack[:, :, 1:], 5, axis=0),
         np.percentile(stack[:, :, 1:], 95, axis=0),
@@ -609,7 +625,7 @@ def analyze_monte_carlo(condition_dir: str | Path) -> dict[str, Any]:
                 "field": field,
                 "file": f"figures/{filename}",
                 "trial_curves": len(valid),
-                "time_range_s": [1, 300],
+                "time_range_s": [1, int(time[-1])],
             }
         )
     _dump(aggregate / "plot_manifest.json", plots)
@@ -733,7 +749,14 @@ def run_monte_carlo(
                         shutil.move(
                             temp / "outputs" / "navigation.tsv", trial_dir / "navigation.tsv"
                         )
-                        _reduce_trial(trial_dir, truth, hz, draw, nav_cfg["id"])
+                        _reduce_trial(
+                            trial_dir,
+                            truth,
+                            hz,
+                            int(suite["durations"]["navigation_s"]),
+                            draw,
+                            nav_cfg["id"],
+                        )
                         (trial_dir / "navigation.tsv").unlink()
                     manifest["status"] = "completed"
                 except Exception as exc:  # noqa: BLE001 - failed trials must remain as evidence

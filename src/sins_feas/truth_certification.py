@@ -66,7 +66,7 @@ def reference_simulate(config: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, 
             eth = earth(pos + half_position, vn_mid)
             pos = pos + 2.0 * half_position
             phi = _matrix_to_rotvec(previous_cbn @ cnb.T)
-            phi += (previous_cbn + cnb.T) @ (eth["wnin"] * ts / 2.0)
+            phi += (previous_cbn + cnb) @ (eth["wnin"] * ts / 2.0)
             wm = np.linalg.solve(np.eye(3) + _skew(previous_wm / 12.0), phi)
             body_dv = previous_cbn @ (
                 _rotvec_to_matrix(eth["wnin"] * ts / 2.0) @ ((an - eth["gcc"]) * ts)

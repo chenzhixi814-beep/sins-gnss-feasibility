@@ -7,6 +7,7 @@ __pycache__/
 .ruff_cache/
 runs/
 *.pyc
+demo_windows/project-PSINS/demos/reference/
 
 # Editors and operating-system metadata
 .vscode/

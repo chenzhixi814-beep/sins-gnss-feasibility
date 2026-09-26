@@ -16,6 +16,7 @@ durations:
 alignment_modes: [all_external, yaw_external, coarse, coarse_fine, external_fine, transfer]
 navigation_modes: [sins, integrated]
 error_model: configs/error_model.yaml
+trajectory_config: configs/fixed_continuous_trajectory.yaml
 monte_carlo_navigation_modes:
   - {id: sins, post_alignment_command: 3, switch_navigation_s: null}
   - {id: integrated, post_alignment_command: 4, switch_navigation_s: null}

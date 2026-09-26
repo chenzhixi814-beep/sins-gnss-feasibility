@@ -8,7 +8,16 @@ from typing import Any
 
 import numpy as np
 
-from .trajectory import D2R, G0, RE, _matrix_to_rotvec, _rotvec_to_matrix, attitude_matrix, earth
+from .trajectory import (
+    D2R,
+    G0,
+    RE,
+    _matrix_to_rotvec,
+    _rotvec_to_matrix,
+    attitude_matrix,
+    earth,
+    simulate_trajectory,
+)
 
 
 @dataclass(frozen=True)
@@ -36,7 +45,7 @@ def _truth_to_imu(truth: np.ndarray, hz: int) -> np.ndarray:
         pos_mid = (previous[6:9] + row[6:9]) / 2.0
         eth = earth(pos_mid, vn_mid)
         phim = _matrix_to_rotvec(previous_cnb @ current_cnb.T)
-        phim += (previous_cnb + current_cnb.T) @ (eth["wnin"] * dt / 2.0)
+        phim += (previous_cnb + current_cnb) @ (eth["wnin"] * dt / 2.0)
         wm = np.linalg.solve(np.eye(3) + _skew(previous_wm / 12.0), phim)
         acceleration = (row[3:6] - previous[3:6]) / dt
         dvbm = previous_cnb @ (
@@ -171,16 +180,10 @@ def fixed_continuous_truth(
     longitude_deg: float,
     altitude_m: float,
     initial_velocity_enu_mps: list[float] | tuple[float, float, float],
+    navigation_segments: list[dict[str, Any]] | None = None,
     tail_padding_samples: int = 0,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """Generate the deterministic alignment + five-stage 300 s navigation truth.
-
-    This task-specific generator constructs the complete AVP history first and performs one
-    inverse mechanization pass, so the alignment/navigation boundary cannot reset state.  The
-    transfer profile contains the prescribed 1 g acceleration pair and ten-cycle wing rock;
-    every other alignment is stationary. Navigation applies its relative 10 g profile from
-    the alignment endpoint and uses half-cosine altitude transitions.
-    """
+    """Generate the deterministic alignment followed by the PSINS reference trajectory."""
     if alignment_mode not in {
         "all_external",
         "yaw_external",
@@ -195,69 +198,62 @@ def fixed_continuous_truth(
     initial_velocity = np.asarray(initial_velocity_enu_mps, dtype=float)
     if initial_velocity.shape != (3,) or not np.all(np.isfinite(initial_velocity)):
         raise ValueError("initial_velocity_enu_mps must be a finite ENU three-vector")
-    dt = 1.0 / hz
-    alignment_count = round(alignment_duration_s * hz)
     if tail_padding_samples < 0:
         raise ValueError("tail_padding_samples must be non-negative")
-    navigation_count = 300 * hz + tail_padding_samples
-    total = alignment_count + navigation_count
-    time_s = np.arange(1, total + 1, dtype=float) * dt
-    local = time_s - alignment_duration_s
-    north_speed = np.full(total, initial_velocity[1], dtype=float)
-    roll = np.zeros(total)
-
+    dt = 1.0 / hz
+    alignment_segments: list[dict[str, Any]] = []
     if alignment_mode == "transfer":
-        ta = time_s[:alignment_count]
-        g = G0
-        north_speed[:alignment_count] += np.where((ta > 40) & (ta <= 50), g * (ta - 40), 0.0)
-        north_speed[:alignment_count] += np.where(ta > 50, 10 * g, 0.0)
-        north_speed[:alignment_count] -= np.where((ta > 50) & (ta <= 60), g * (ta - 50), 0.0)
-        north_speed[:alignment_count] -= np.where(ta > 60, 10 * g, 0.0)
-        active = (ta > 80) & (ta <= 100)
-        roll[:alignment_count][active] = np.radians(10.0) * np.sin(
-            2 * np.pi * 0.5 * (ta[active] - 80.0)
+        alignment_segments.extend(
+            [
+                {"type": "uniform", "duration_s": 40},
+                {"type": "accelerate", "duration_s": 10, "acceleration_mps2": G0},
+                {"type": "deaccelerate", "duration_s": 10, "acceleration_mps2": G0},
+                {"type": "uniform", "duration_s": 20},
+            ]
         )
+        previous_roll_deg = 0.0
+        for sample in range(1, round(20 * hz) + 1):
+            roll_deg = 10.0 * np.sin(2 * np.pi * 0.5 * sample * dt)
+            alignment_segments.append(
+                {
+                    "type": "user",
+                    "duration_s": dt,
+                    "rate_dps": [0.0, (roll_deg - previous_roll_deg) / dt, 0.0],
+                    "acceleration_mps2": [0.0, 0.0, 0.0],
+                }
+            )
+            previous_roll_deg = roll_deg
+        alignment_segments.append({"type": "uniform", "duration_s": 80})
+    else:
+        alignment_segments.append({"type": "uniform", "duration_s": alignment_duration_s})
 
-    nav = local > 0
-    tau = local[nav]
-    nav_speed = np.full(len(tau), initial_velocity[1])
-    a10 = 10.0 * G0
-    nav_speed += np.where(tau <= 10, a10 * tau, 10 * a10)
-    nav_speed -= np.where(tau > 290, a10 * (tau - 290), 0.0)
-    north_speed[nav] = nav_speed
-
-    height = np.full(total, altitude_m)
-    vertical = np.zeros(total)
-    climb_phase = np.clip((tau - 10.0) / 30.0, 0.0, 1.0)
-    descent_phase = np.clip((tau - 260.0) / 30.0, 0.0, 1.0)
-    nav_height = altitude_m + 5000.0 * (1.0 - np.cos(np.pi * climb_phase))
-    nav_height -= 5000.0 * (1.0 - np.cos(np.pi * descent_phase))
-    climbing = (tau > 10) & (tau < 40)
-    descending = (tau > 260) & (tau < 290)
-    nav_vertical = np.zeros(len(tau))
-    nav_vertical[climbing] = 5000.0 * np.pi / 30.0 * np.sin(np.pi * climb_phase[climbing])
-    nav_vertical[descending] = -5000.0 * np.pi / 30.0 * np.sin(np.pi * descent_phase[descending])
-    height[nav], vertical[nav] = nav_height, nav_vertical
-    horizontal_speed = np.sqrt(np.maximum(north_speed**2 - vertical**2, 0.0))
-    east = np.full(total, initial_velocity[0])
-    north = horizontal_speed
-    pitch = np.arctan2(vertical, north)
-    lat0, lon0 = latitude_deg * D2R, longitude_deg * D2R
-    latitude = lat0 + np.cumsum(north) * dt / RE
-    truth = np.column_stack(
-        (
-            pitch,
-            roll,
-            np.zeros(total),
-            east,
-            north,
-            vertical,
-            latitude,
-            np.full(total, lon0),
-            height,
-            time_s,
+    navigation_segments = navigation_segments or [
+        {"type": "accelerate", "duration_s": 10, "acceleration_mps2": 10 * G0},
+        {"type": "climb", "duration_s": 15, "rate_dps": 2, "uniform_s": 0},
+        {"type": "uniform", "duration_s": 220},
+        {"type": "descent", "duration_s": 15, "rate_dps": 2, "uniform_s": 0},
+        {"type": "deaccelerate", "duration_s": 10, "acceleration_mps2": 10 * G0},
+    ]
+    navigation_segments = [dict(segment) for segment in navigation_segments]
+    if tail_padding_samples:
+        navigation_segments.append(
+            {"type": "uniform", "duration_s": tail_padding_samples * dt}
         )
-    )
+    generator_config = {
+        "sampling": {"imu_hz": hz},
+        "trajectory": {
+            "initial": {
+                "attitude_deg": [0.0, 0.0, 0.0],
+                "velocity_enu_mps": initial_velocity.tolist(),
+                "latitude_deg": latitude_deg,
+                "longitude_deg": longitude_deg,
+                "altitude_m": altitude_m,
+            },
+            "segments": alignment_segments + navigation_segments,
+        },
+    }
+    ideal_imu, truth, _ = simulate_trajectory(generator_config)
+    alignment_count = round(alignment_duration_s * hz)
     stages = {
         "alignment_end_s": alignment_duration_s,
         "alignment_motion_assumption": (
@@ -284,7 +280,7 @@ def fixed_continuous_truth(
             [290, 300, "-10g"],
         ],
     }
-    return _truth_to_imu(truth, hz), truth, stages
+    return ideal_imu, truth, stages
 
 
 def ballistic_truth(cfg: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:

@@ -44,6 +44,11 @@ def main() -> None:
     )
     fixed.add_argument("config")
     fixed.add_argument("--runs", type=int, help="override all-error Monte Carlo trial count")
+    trajectory = sub.add_parser(
+        "generate-trajectory", help="generate AVP and ideal IMU through the PSINS-compatible interface"
+    )
+    trajectory.add_argument("config")
+    trajectory.add_argument("--output", help="explicit new output directory")
     sub.add_parser("analyze-monte-carlo").add_argument("condition_dir")
     sub.add_parser("validate-fixed-continuous").add_argument("run_dir")
     report = sub.add_parser(
@@ -101,6 +106,11 @@ def main() -> None:
         from .fixed_continuous import verify_fixed_continuous
 
         print(verify_fixed_continuous(args.config, args.runs))
+        return
+    if args.command == "generate-trajectory":
+        from .trajectory_interface import generate_trajectory
+
+        print(generate_trajectory(args.config, args.output))
         return
     if args.command == "analyze-monte-carlo":
         from .monte_carlo import analyze_monte_carlo

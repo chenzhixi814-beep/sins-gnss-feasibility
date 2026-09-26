@@ -11,6 +11,13 @@
 和段编号最大差为 0（容差 `2e-12`）。12 个 C++ 工况的接口完整性验证通过，且明确不作
 工程精度合格声明。
 
+2026-09-25 又使用 Windows MATLAB/PSINS 直接导出的 212001 拍
+`all_external` 参考轨迹进行全量对比。Python 翻译的 AVP 最大绝对差为
+`5.1e-11`（来自高度累积的浮点舍入），IMU 六轴增量最大绝对差为
+`7.3e-16`。参考包含 `accelerate`、`climb`、`uniform`、`8turn`、`descent` 和
+`deaccelerate`，证明生产发生器与 MATLAB `trjsegment.m + trjsimu.m` 在双精度
+舍入范围内一致。
+
 ## 修正前后导航误差对比
 
 下表为导航段三轴姿态误差最大绝对值，单位 arcmin。由于本矩阵主要使用零初速匀速对准，

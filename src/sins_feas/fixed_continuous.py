@@ -28,7 +28,8 @@ from .study_contract import (
     MONTE_CARLO_TRIAL_FILES,
 )
 from .study_model import fixed_continuous_truth
-from .trajectory import G0, RE, _rotvec_to_matrix
+from .trajectory import G0, RE, _rotvec_to_matrix, expand_segments
+from .trajectory_interface import load_trajectory_config
 
 VERSION = "fixed-continuous-v1"
 MODES = tuple(ENUMS["alignment"])
@@ -73,6 +74,7 @@ def load_fixed_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         "navigation_modes",
         "navigation",
         "error_model",
+        "trajectory_config",
         "monte_carlo_navigation_modes",
     }
     if not isinstance(cfg, dict) or required - set(cfg):
@@ -80,7 +82,7 @@ def load_fixed_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     deterministic_cfg = {
         key: value
         for key, value in cfg.items()
-        if key not in {"error_model", "monte_carlo_navigation_modes"}
+        if key not in {"error_model", "trajectory_config", "monte_carlo_navigation_modes"}
     }
     rejected = [
         key for key in _walk_keys(deterministic_cfg) if any(token in key for token in FORBIDDEN)
@@ -114,6 +116,28 @@ def load_fixed_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         model_path = PROJECT_ROOT / model_path
     model, _ = load_error_model(model_path)
     cfg["_error_model"] = model
+    trajectory_path = Path(cfg["trajectory_config"])
+    if not trajectory_path.is_absolute():
+        trajectory_path = PROJECT_ROOT / trajectory_path
+    trajectory_cfg, _ = load_trajectory_config(trajectory_path)
+    if int(trajectory_cfg["sampling"]["imu_hz"]) != hz:
+        raise ValueError("trajectory_config sampling rate must equal fixed suite imu_hz")
+    reference_initial = trajectory_cfg["trajectory"]["initial"]
+    if [
+        float(reference_initial["latitude_deg"]),
+        float(reference_initial["longitude_deg"]),
+        float(reference_initial["altitude_m"]),
+    ] != [
+        float(cfg["site"]["latitude_deg"]),
+        float(cfg["site"]["longitude_deg"]),
+        float(cfg["site"]["altitude_m"]),
+    ]:
+        raise ValueError("trajectory_config initial position must equal fixed suite site")
+    reference_segments = trajectory_cfg["trajectory"]["segments"]
+    first = reference_segments[0]
+    if first != {"type": "uniform", "duration_s": cfg["durations"]["all_external_s"]}:
+        raise ValueError("trajectory_config first segment must be all_external alignment")
+    cfg["_trajectory_config"] = trajectory_cfg
     cfg["fixed_errors"] = fixed_magnitudes(model)
     for key, value in cfg["fixed_errors"].items():
         array = np.asarray(value, dtype=float)
@@ -121,8 +145,13 @@ def load_fixed_config(path: str | Path) -> tuple[dict[str, Any], Path]:
             raise ValueError(f"fixed_errors.{key} must be finite")
     if np.asarray(cfg["fixed_errors"]["mounting_arcmin"]).shape != (3,):
         raise ValueError("fixed_errors.mounting_arcmin must have three axes")
-    if float(cfg["durations"]["navigation_s"]) != 300:
-        raise ValueError("navigation duration must be 300 seconds")
+    expanded = expand_segments(reference_segments, 0.0)
+    reference_duration = sum(round(segment.duration * hz) for segment in expanded) / hz
+    navigation_duration = reference_duration - float(cfg["durations"]["all_external_s"])
+    if float(cfg["durations"]["navigation_s"]) != navigation_duration:
+        raise ValueError(
+            "durations.navigation_s must equal trajectory_config duration after alignment"
+        )
     return cfg, source
 
 
@@ -168,7 +197,7 @@ def resolved_matrix(cfg: dict[str, Any]) -> list[dict[str, Any]]:
             "post_alignment_command": 3 if navigation == "sins" else 4,
             "fixed_error": error,
             "alignment_duration_s": float(cfg["durations"][DURATIONS[mode]]),
-            "navigation_duration_s": 300.0,
+            "navigation_duration_s": float(cfg["durations"]["navigation_s"]),
         }
         for mode in MODES
         for error in error_variants(cfg, mode)
@@ -431,7 +460,7 @@ def _analyse(
         float(nav["time_s"][end]) + 40,
         float(nav["time_s"][end]) + 260,
         float(nav["time_s"][end]) + 290,
-        float(nav["time_s"][end]) + 300,
+        float(nav["time_s"][end]) + case["navigation_duration_s"],
     ]
     names = [
         "pitch arcmin",
@@ -692,11 +721,16 @@ def _validate_monte_carlo(root: Path, cfg: dict[str, Any], runs: int) -> list[di
                 nav = trial_dir / "navigation_1hz.tsv"
                 if nav.is_file():
                     data = np.loadtxt(nav, delimiter="\t", skiprows=1)
-                    if data.shape != (300, 16) or not np.array_equal(data[:, 0], np.arange(1, 301)):
+                    duration = int(cfg["durations"]["navigation_s"])
+                    if data.shape != (duration, 16) or not np.array_equal(
+                        data[:, 0], np.arange(1, duration + 1)
+                    ):
                         errors.append(
                             {
                                 "path": str(nav.relative_to(root)),
-                                "reason": "must contain time_nav_s=1..300 and 15 fields",
+                                "reason": (
+                                    f"must contain time_nav_s=1..{duration} and 15 fields"
+                                ),
                             }
                         )
             figures = list((condition / "aggregate" / "figures").glob("*.png"))
@@ -723,6 +757,10 @@ def verify_fixed_continuous(config_path: str | Path, runs: int | None = None) ->
     if not error_source.is_absolute():
         error_source = PROJECT_ROOT / error_source
     (root / "error_model.yaml").write_bytes(error_source.read_bytes())
+    trajectory_source = Path(cfg["trajectory_config"])
+    if not trajectory_source.is_absolute():
+        trajectory_source = PROJECT_ROOT / trajectory_source
+    (root / "trajectory_config.yaml").write_bytes(trajectory_source.read_bytes())
     effective_runs = int(
         runs if runs is not None else cfg["_error_model"]["monte_carlo"]["default_runs"]
     )
@@ -776,6 +814,7 @@ def verify_fixed_continuous(config_path: str | Path, runs: int | None = None) ->
             initial_velocity_enu_mps=cfg["navigation"][
                 "alignment_initial_velocity_enu_mps"
             ][mode],
+            navigation_segments=cfg["_trajectory_config"]["trajectory"]["segments"][1:],
         )
     cached: dict[tuple[str, str], tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]] = {}
     for case in matrix:
@@ -859,6 +898,7 @@ def verify_fixed_continuous(config_path: str | Path, runs: int | None = None) ->
             initial_velocity_enu_mps=cfg["navigation"][
                 "alignment_initial_velocity_enu_mps"
             ][mode],
+            navigation_segments=cfg["_trajectory_config"]["trajectory"]["segments"][1:],
             tail_padding_samples=int(cfg["sampling"]["imu_hz"]),
         )
         for mode in MODES
