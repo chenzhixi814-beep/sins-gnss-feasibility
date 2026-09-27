@@ -158,7 +158,8 @@ def test_transfer_example_consumes_master_and_slave_sources(config):
         "master.delay", "master.velocity",
     }
     assert errors["slave_flexure"]["models"][0]["type"] == "markov2"
-    assert errors["slave_flexure"]["active_until_s"] == 120
+    assert errors["slave_mounting"]["activation"] == {"mode": "stages", "stage_ids": ["maneuvering"]}
+    assert errors["slave_flexure"]["activation"] == {"mode": "stages", "stage_ids": ["maneuvering"]}
     assert errors["master_latency"]["axis"] == "n"
 
 
@@ -311,6 +312,7 @@ def test_white_psd_schema_scope(config, target, unit, psd_unit):
         "unit": unit,
         "typical": [0, 0, 0],
         "axis": "t",
+        "activation": {"mode": "full"},
         "models": [{"id": "white", "type": "white_psd", "psd": [0, 1e-8, 2e-8],
                     "psd_unit": psd_unit}],
     }
@@ -428,6 +430,7 @@ def test_target_catalogue_model_shapes(config, target, unit, size, axes):
             "unit": unit,
             "typical": [0] * size,
             "axis": axis,
+            "activation": {"mode": "full"},
             "models": [
                 {"id": "uniform", "type": "uniform", "low": [0] * size, "high": [1] * size},
                 {"id": "gaussian", "type": "gaussian", "mean": [0] * size, "sigma": [1] * size},
@@ -489,6 +492,7 @@ def test_invalid_identifiers(config, bad_id, location):
 def test_delay_nonnegative_bounds(config, enabled, field):
     source = {
         "enabled": enabled, "target": "master.delay", "unit": "s", "axis": "n",
+        "activation": {"mode": "full"},
         "typical": [0],
         "models": [{"id": "uniform", "type": "uniform", "low": [0], "high": [0]}],
     }
@@ -525,9 +529,9 @@ def test_removed_error_targets_are_rejected(config, target, unit, size):
     assert not VALIDATOR.is_valid(config)
 
 
-def test_flexure_cutoff_is_optional_and_nonnegative(config):
-    VALIDATOR.validate(config)
+def test_activation_schema_is_required_and_strict(config):
     source = config["instances"]["combined"]["errors"]["slave_flexure"]
-    assert source["active_until_s"] == 120
-    source["active_until_s"] = -1
+    del source["activation"]
+    assert not VALIDATOR.is_valid(config)
+    source["activation"] = {"mode": "full", "stage_ids": ["unused"]}
     assert not VALIDATOR.is_valid(config)

@@ -58,6 +58,7 @@ class Trial:
     gnss: np.ndarray  # N x 7, [ENU velocity, BLH position, send time]
     gnss_valid: np.ndarray
     target_values: dict[str, np.ndarray]
+    source_values: dict[str, np.ndarray]
     flexure_rate: np.ndarray  # arcmin/s on t=0...T grid
     n_models: dict[str, Any]
     n_sources: dict[str, Any]
@@ -222,11 +223,13 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
     n = len(truth.imu)
     dt = 1 / truth.imu_hz
     target_values = {key: np.zeros((n + 1, width)) for key, width in TARGET_SIZE.items()}
+    source_series: dict[str, np.ndarray] = {}
     flexure_rate = np.zeros((n + 1, 3))
     n_models: dict[str, Any] = {}
     n_sources: dict[str, Any] = {}
     n_targets: dict[str, Any] = {}
     seeds: dict[str, int] = {}
+    sample_times = np.r_[0.0, truth.imu[:, 6]]
     for source_id, source in sorted(instance["errors"].items()):
         if not source["enabled"]:
             continue
@@ -234,6 +237,7 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
         width = TARGET_SIZE[target]
         source_values = np.zeros((n + 1, width))
         source_rate = np.zeros_like(source_values)
+        n_value = None
         if experiment == "typical":
             source_values[:] = source["typical"]
         elif experiment == "monte_carlo":
@@ -251,37 +255,55 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
                 values, rates = _model_values(model, target, axis, count,
                                                1.0 if axis == "n" else dt, model_seeds)
                 if axis == "n":
-                    n_models[f"{source_id}/{model_id}"] = values[number - 1].tolist()
-                    source_values += values[number - 1]
+                    model_value = values[number - 1]
+                    n_models[f"{source_id}/{model_id}"] = model_value.tolist()
+                    source_values += model_value
                 else:
                     source_values += values
                     source_rate += rates
+        if source["axis"] == "n":
+            n_value = source_values[0].copy()
+        activation = source["activation"]
+        mode = activation["mode"]
+        if mode == "full":
+            active_mask = np.ones(n + 1, dtype=bool)
+        elif mode == "stages":
+            stage_numbers = {stage_id: index for index, stage_id in
+                             enumerate(truth.stage_names, start=1)}
+            active_mask = np.isin(truth.stage_id,
+                                  [stage_numbers[item] for item in activation["stage_ids"]])
+        else:
+            active_mask = np.zeros(n + 1, dtype=bool)
+            for interval in activation["intervals"]:
+                active_mask |= ((sample_times >= interval["start_s"]) &
+                                (sample_times < interval["end_s"]))
+        source_values[~active_mask] = 0
+        source_rate[~active_mask] = 0
+        source_series[source_id] = source_values.copy()
         target_values[target] += source_values
         if target == "imu.flexure":
             flexure_rate += source_rate
-        if source["axis"] == "n":
-            n_sources[source_id] = source_values[0].tolist()
+        if n_value is not None:
+            n_sources[source_id] = n_value.tolist()
     for target, width in TARGET_SIZE.items():
         n_targets[target] = sum((np.asarray(value) for key, value in n_sources.items()
                                  if instance["errors"][key]["target"] == target),
                                 np.zeros(width)).tolist()
     if any(not np.all(np.isfinite(value)) for value in target_values.values()):
         raise TrialFailure("non-finite error draw or target sum", n_models, n_sources, n_targets)
-    delay = target_values["master.delay"][0, 0]
-    if delay < 0:
-        raise TrialFailure(f"negative master.delay draw: {delay}",
+    if np.any(target_values["master.delay"] < 0):
+        raise TrialFailure("negative master.delay draw",
                            n_models, n_sources, n_targets)
     arcmin = np.pi / (180 * 60)
-    mount = target_values["imu.mounting"][0] * arcmin
+    mount = target_values["imu.mounting"][1:] * arcmin
     flex = target_values["imu.flexure"] * arcmin
-    if np.linalg.norm(mount) >= np.pi or np.any(np.linalg.norm(flex, axis=1) >= np.pi):
+    if np.any(np.linalg.norm(mount, axis=1) >= np.pi) or np.any(
+        np.linalg.norm(flex, axis=1) >= np.pi
+    ):
         raise TrialFailure("mounting or flexure rotation norm >= pi",
                            n_models, n_sources, n_targets)
-    active = min((source["active_until_s"] for source in instance["errors"].values()
-                  if source["enabled"] and source["target"] == "imu.flexure" and
-                  "active_until_s" in source), default=None)
     imu, _ = transfer_slave_imu(truth.imu, truth.avp[1:, :3], mount, flex[1:],
-                                flexure_rate[1:] * arcmin, active_until_s=active)
+                                flexure_rate[1:] * arcmin)
     imu[:, :3] += target_values["imu.gyro_additive"][1:] * (np.pi / 180 / 3600 * dt)
     imu[:, 3:6] += target_values["imu.accel_additive"][1:] * dt
     master = np.full((n, 10), np.nan)
@@ -293,6 +315,7 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
     gnss_stride = truth.imu_hz // instance["init_params"]["Freq_meaupdate"]
     for k in range(master_stride - 1, n, master_stride):
         t = truth.imu[k, 6]
+        delay = target_values["master.delay"][k + 1, 0]
         q = t - delay
         read_time[k] = q
         ideal = interpolate_avp(truth, q)
@@ -309,5 +332,6 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
         gnss[k, 6] = t
         gnss_valid[k] = True
     return Trial(instance_id, experiment, number, truth, imu, master, master_valid,
-                 read_time, gnss, gnss_valid, target_values, flexure_rate, n_models, n_sources,
+                 read_time, gnss, gnss_valid, target_values, source_series, flexure_rate,
+                 n_models, n_sources,
                  n_targets, seeds)

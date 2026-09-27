@@ -16,12 +16,11 @@ def main() -> None:
     generate.add_argument("--instance", action="append", dest="instances")
     generate.add_argument("--experiment", choices=("zero", "typical", "monte_carlo"),
                           action="append", dest="experiments")
-    generate.add_argument("--mc-runs", type=int)
     generate.add_argument("--run-name")
     args = parser.parse_args()
     if args.command == "generate":
         print(generate_run(args.config, args.output_root, instances=args.instances,
-                           experiments=args.experiments, mc_runs=args.mc_runs,
+                           experiments=args.experiments,
                            run_name=args.run_name))
 
 

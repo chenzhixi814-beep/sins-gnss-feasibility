@@ -11,8 +11,11 @@
 The project contains the unique configuration contract (`configs/simulation.yaml`,
 `docs/通用仿真配置接口规范.md`, `schemas/simulation.schema.json`), PSINS mathematical
 core and formula verification in `src/sins_feas/`, and the native C++ navigation library in `cpp/`.
-The configuration is in the interface design stage; no end-to-end executor exists.
-Do not reintroduce legacy CLI, workflow, configuration or output protocols.
+The `python -m sins_feas generate` entry point produces PSINS truth, error processes,
+physical IMU/master/GNSS observations, manifests, and offline plots. Navigation execution,
+mode switching, and engineering accuracy assessment are not connected. Generation uses the
+v2 configuration contract; navigation fields remain required for compatibility but are not
+executed. Do not reintroduce legacy CLI, workflow, configuration or output protocols.
 
 Preserve the native algorithm sources, structs, enums and function interfaces unless specifically
 asked to change them. CMake builds the C++17 static library `sins_navigation` with public headers.
@@ -27,6 +30,11 @@ Tests cover strict YAML source acceptance, Schema, documentation snippets, C++ i
 fields, trajectory expansion, arrays, continuous time, attitude normalization and reference formulas.
 The MATLAB scenario lives in a test fixture; reference files are read-only and missing data must skip
 explicitly. Core regression tests must not generate research runs.
+Use `docs/生成运行操作手册.md` for CLI options and artifact details. Monte Carlo trial counts
+come only from each instance's YAML `experiments.monte_carlo.runs`; `--mc-runs` is removed.
+Each run creates `<output-root>/<simulation.id>/<run_id>/` (default `runs/`), with
+`index.md`, `manifest.json`, `trajectories/<id>/`, and `cases/<instance_id>/`.
+Existing run directories must not be overwritten or changed.
 
 Attitude is [pitch, roll, yaw], velocity is ENU, position is [lat(rad), lon(rad), alt(m)].
 IMU arrays contain per-sample increments. Preserve the global trajectory time axis and PSINS formulas.

@@ -80,6 +80,7 @@ instances:
     errors:
       gyro_repeatability:
         enabled: true
+        activation: {mode: full}
         target: imu.gyro_additive
         unit: deg/h
         typical: [0.1, -0.1, 0.1]
@@ -91,6 +92,7 @@ instances:
           sigma: [0.1, 0.1, 0.1]
       gyro_stability:
         enabled: true
+        activation: {mode: full}
         target: imu.gyro_additive
         unit: deg/h
         typical: [0.02, 0.02, 0.02]
@@ -103,6 +105,7 @@ instances:
           correlation_s: [100, 100, 100]
       gyro_arw:
         enabled: true
+        activation: {mode: full}
         target: imu.gyro_additive
         unit: deg/h
         typical: [0, 0, 0]
@@ -114,6 +117,7 @@ instances:
           psd_unit: rad^2/s
       accel_repeatability:
         enabled: true
+        activation: {mode: full}
         target: imu.accel_additive
         unit: m/s^2
         typical: [0.000980665, -0.000980665, 0.000980665]
@@ -125,6 +129,7 @@ instances:
           sigma: [0.000980665, 0.000980665, 0.000980665]
       accel_stability:
         enabled: true
+        activation: {mode: full}
         target: imu.accel_additive
         unit: m/s^2
         typical: [0.000196133, 0.000196133, 0.000196133]
@@ -137,6 +142,7 @@ instances:
           correlation_s: [100, 100, 100]
       accel_vrw:
         enabled: true
+        activation: {mode: full}
         target: imu.accel_additive
         unit: m/s^2
         typical: [0, 0, 0]
@@ -148,6 +154,7 @@ instances:
           psd_unit: m^2/s^3
       slave_mounting:
         enabled: true
+        activation: {mode: full}
         target: imu.mounting
         unit: arcmin
         typical: [66, 77, 88]
@@ -159,11 +166,11 @@ instances:
           sigma: [0, 0, 0]
       slave_flexure:
         enabled: true
+        activation: {mode: full}
         target: imu.flexure
         unit: arcmin
         typical: [0, 0, 0]
         axis: t
-        active_until_s: 120
         models:
         - id: second_order_flexure
           type: markov2
@@ -172,6 +179,7 @@ instances:
           correlation_s: [0.5, 0.4, 10]
       master_velocity:
         enabled: true
+        activation: {mode: full}
         target: master.velocity
         unit: m/s
         typical: [0.1, 0, 0]
@@ -183,6 +191,7 @@ instances:
           sigma: [0.1, 0.1, 0.1]
       master_latency:
         enabled: true
+        activation: {mode: full}
         target: master.delay
         unit: s
         typical: [0.02]
@@ -194,6 +203,7 @@ instances:
           high: [0.03]
       gnss_velocity:
         enabled: true
+        activation: {mode: full}
         target: gnss.velocity
         unit: m/s
         typical: [0.1, 0, 0]
@@ -205,6 +215,7 @@ instances:
           sigma: [0.1, 0.1, 0.1]
       gnss_position:
         enabled: true
+        activation: {mode: full}
         target: gnss.position
         unit: m
         typical: [1, 0, 0]
@@ -254,6 +265,7 @@ instances:
     errors:
       gyro_additive:
         enabled: true
+        activation: {mode: full}
         target: imu.gyro_additive
         unit: deg/h
         typical: [0.1, 0, 0]
@@ -265,6 +277,7 @@ instances:
           sigma: [0.1, 0.1, 0.1]
       accel_additive:
         enabled: true
+        activation: {mode: full}
         target: imu.accel_additive
         unit: m/s^2
         typical: [0.000980665, 0, 0]
@@ -276,6 +289,7 @@ instances:
           sigma: [0.000980665, 0.000980665, 0.000980665]
       slave_mounting:
         enabled: true
+        activation: {mode: stages, stage_ids: [maneuvering]}
         target: imu.mounting
         unit: arcmin
         typical: [66, 77, 88]
@@ -287,11 +301,11 @@ instances:
           sigma: [0, 0, 0]
       slave_flexure:
         enabled: true
+        activation: {mode: stages, stage_ids: [maneuvering]}
         target: imu.flexure
         unit: arcmin
         typical: [0, 0, 0]
         axis: t
-        active_until_s: 120
         models:
         - id: second_order_flexure
           type: markov2
@@ -300,6 +314,7 @@ instances:
           correlation_s: [0.5, 0.4, 10]
       master_latency:
         enabled: true
+        activation: {mode: full}
         target: master.delay
         unit: s
         typical: [0.02]
@@ -311,6 +326,7 @@ instances:
           high: [0.03]
       master_velocity:
         enabled: true
+        activation: {mode: full}
         target: master.velocity
         unit: m/s
         typical: [0.1, 0, 0]
@@ -360,6 +376,7 @@ instances:
     errors:
       gyro_only:
         enabled: true
+        activation: {mode: full}
         target: imu.gyro_additive
         unit: deg/h
         typical: [0.1, 0, 0]

@@ -120,6 +120,22 @@ def validate_semantics(config: dict[str, Any]) -> None:
             if params[key] * hz > 4294967295:
                 raise ValueError(f"instances.{name}.{key}: sample count exceeds uint32")
         for source_name, source in instance["errors"].items():
+            activation = source["activation"]
+            if activation["mode"] == "stages":
+                available = {stage["id"] for stage in trajectories[reference]["stages"]}
+                unknown = set(activation["stage_ids"]) - available
+                if unknown:
+                    raise ValueError(
+                        f"instances.{name}.errors.{source_name}.activation: "
+                        f"unknown stage ids {sorted(unknown)}"
+                    )
+            elif activation["mode"] == "intervals":
+                for interval in activation["intervals"]:
+                    if interval["start_s"] < 0 or interval["start_s"] >= interval["end_s"]:
+                        raise ValueError(
+                            f"instances.{name}.errors.{source_name}.activation: "
+                            "interval start_s must be nonnegative and less than end_s"
+                        )
             model_ids = [model["id"] for model in source["models"]]
             if len(model_ids) != len(set(model_ids)):
                 raise ValueError(f"instances.{name}.errors.{source_name}: duplicate model id")

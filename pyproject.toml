@@ -5,7 +5,9 @@ description = "SINS/GNSS configuration contract and PSINS mathematical core"
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "jsonschema>=4.23",
+  "matplotlib>=3.11.2",
   "numpy>=2.1",
+  "plotly>=7.1.0",
   "pyyaml>=6.0.3",
 ]
 

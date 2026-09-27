@@ -1301,6 +1301,9 @@
                 "$ref": "#/$defs/model_3_n"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1309,7 +1312,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1349,6 +1353,9 @@
                 ]
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1357,7 +1364,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1390,6 +1398,9 @@
                 "$ref": "#/$defs/model_3_n"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1398,7 +1409,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1438,6 +1450,9 @@
                 ]
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1446,7 +1461,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1479,6 +1495,9 @@
                 "$ref": "#/$defs/model_3_n"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1487,7 +1506,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1521,9 +1541,8 @@
               },
               "minItems": 0
             },
-            "active_until_s": {
-              "type": "number",
-              "minimum": 0
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1532,7 +1551,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1594,6 +1614,9 @@
                 ]
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1602,7 +1625,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1635,6 +1659,9 @@
                 "$ref": "#/$defs/model_3_n"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1643,7 +1670,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1676,6 +1704,9 @@
                 "$ref": "#/$defs/model_3_t"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1684,7 +1715,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1717,6 +1749,9 @@
                 "$ref": "#/$defs/model_3_n"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1725,7 +1760,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1758,6 +1794,9 @@
                 "$ref": "#/$defs/model_3_t"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1766,7 +1805,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1799,6 +1839,9 @@
                 "$ref": "#/$defs/model_3_n"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1807,7 +1850,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         },
@@ -1840,6 +1884,9 @@
                 "$ref": "#/$defs/model_3_t"
               },
               "minItems": 0
+            },
+            "activation": {
+              "$ref": "#/$defs/activation"
             }
           },
           "required": [
@@ -1848,7 +1895,8 @@
             "unit",
             "typical",
             "axis",
-            "models"
+            "models",
+            "activation"
           ],
           "additionalProperties": false
         }
@@ -1894,6 +1942,78 @@
         "experiments"
       ],
       "additionalProperties": false
+    },
+    "activation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "full"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "stages"
+            },
+            "stage_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "mode",
+            "stage_ids"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "intervals"
+            },
+            "intervals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start_s": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "end_s": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "start_s",
+                  "end_s"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "mode",
+            "intervals"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

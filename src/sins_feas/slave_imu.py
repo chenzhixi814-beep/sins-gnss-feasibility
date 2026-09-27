@@ -67,36 +67,30 @@ def _attitude_quat(att: np.ndarray) -> np.ndarray:
 
 
 def transfer_slave_imu(imu: np.ndarray, master_attitude: np.ndarray, mounting_rad: np.ndarray,
-                       flexure_rad: np.ndarray, flexure_rate_rad_s: np.ndarray,
-                       *, active_until_s: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+                       flexure_rad: np.ndarray, flexure_rate_rad_s: np.ndarray
+                       ) -> tuple[np.ndarray, np.ndarray]:
     """Transform master increments to slave frame; return IMU and slave attitude quaternions."""
     data = np.asarray(imu, float)
     att = np.asarray(master_attitude, float)
-    mount = _vector(mounting_rad, 3, "mounting_rad")
+    mount = np.asarray(mounting_rad, float)
     flex = np.asarray(flexure_rad, float)
     rate = np.asarray(flexure_rate_rad_s, float)
     if data.ndim != 2 or data.shape[1] != 7 or len(data) < 1 or att.shape != (len(data), 3):
         raise ValueError("imu and master_attitude must have matching row counts")
     if flex.shape != (len(data), 3) or rate.shape != flex.shape:
         raise ValueError("flexure angle and rate must be N×3")
-    if not all(np.all(np.isfinite(x)) for x in (data, att, flex, rate)):
+    if mount.shape not in {(3,), (len(data), 3)}:
+        raise ValueError("mounting_rad must be length 3 or N×3")
+    if not all(np.all(np.isfinite(x)) for x in (data, att, mount, flex, rate)):
         raise ValueError("transfer inputs must be finite")
     intervals = np.diff(data[:, 6])
     dt = float(intervals[0]) if len(intervals) else float(data[0, 6])
     if dt <= 0 or not np.allclose(intervals, dt, rtol=1e-8, atol=1e-12):
         raise ValueError("transfer IMU time column must have uniform positive spacing")
-    if active_until_s is not None:
-        if not np.isfinite(active_until_s) or active_until_s < 0:
-            raise ValueError("active_until_s must be nonnegative and finite")
-        inactive = data[:, 6] > active_until_s
-        flex = flex.copy()
-        rate = rate.copy()
-        flex[inactive] = 0
-        rate[inactive] = 0
-    fixed = _rotvec_quat(mount)
     out = data.copy()
     quats = np.empty((len(data), 4))
     for k in range(len(data)):
+        fixed = _rotvec_quat(mount if mount.shape == (3,) else mount[k])
         qflex = _rotvec_quat(flex[k])
         qbs = _quat_mul(fixed, qflex)
         quats[k] = _quat_mul(_attitude_quat(att[k]), qbs)

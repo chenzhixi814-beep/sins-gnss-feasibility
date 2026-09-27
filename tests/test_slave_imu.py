@@ -93,18 +93,17 @@ def test_transformed_increments_accept_slave_rfu_additive_errors():
     assert slave_accel == pytest.approx([0.01, -2, 0])
 
 
-def test_cutoff_clears_angle_and_rate_after_120_seconds():
+def test_flexure_transform_applies_angle_and_rate_inputs():
     imu, zeros = _inputs()
     imu[:, 6] = [119.99, 120.0, 120.01]
     flex = np.tile([0, 0, np.pi / 2], (3, 1))
     rate = np.tile([0, 0, 5.0], (3, 1))
-    out, quats = transfer_slave_imu(imu, zeros, np.zeros(3), flex, rate,
-                                    active_until_s=120.0)
+    out, quats = transfer_slave_imu(imu, zeros, np.zeros(3), flex, rate)
     assert np.array_equal(flex, np.tile([0, 0, np.pi / 2], (3, 1)))
     assert np.array_equal(rate, np.tile([0, 0, 5.0], (3, 1)))
     assert out[1, :3] == pytest.approx([0, -1, 0.05])
-    assert out[2, :6] == pytest.approx(imu[2, :6])
-    assert quats[2] == pytest.approx([1, 0, 0, 0])
+    assert out[2, :3] == pytest.approx([0, -1, 0.05])
+    assert quats[2] != pytest.approx([1, 0, 0, 0])
 
 
 def test_single_sample_uses_first_timestamp_as_interval():

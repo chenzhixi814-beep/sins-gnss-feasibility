@@ -1,0 +1,426 @@
+# v2 生成器分支目录；init_params、initial_input、control 仅为现有契约兼容字段。
+version: simulation-config-v2
+simulation:
+  id: generation_branch_catalog
+  description: 覆盖当前轨迹和误差发生器的分支，导航字段仅为 v2 兼容占位
+  base_seed: 20260927
+trajectories:
+  branch_catalog:
+    description: 生成器分支目录；每阶段演示一个已支持的 PSINS 运动段
+    sampling:
+      imu_hz: 100
+    initial:
+      attitude_deg: [0, 0, 0]
+      velocity_enu_mps: [0, 20, 0]
+      latitude_deg: 30
+      longitude_deg: 120
+      altitude_m: 9000
+    stages:
+      - id: segment_uniform
+        segments:
+          - type: uniform
+            duration_s: 1
+      - id: segment_accelerate
+        segments:
+          - type: accelerate
+            duration_s: 1
+            acceleration_mps2: 1
+      - id: segment_deaccelerate
+        segments:
+          - type: deaccelerate
+            duration_s: 1
+            acceleration_mps2: 1
+      - id: segment_headup
+        segments:
+          - type: headup
+            duration_s: 1
+            rate_dps: 2
+      - id: segment_headdown
+        segments:
+          - type: headdown
+            duration_s: 1
+            rate_dps: 2
+      - id: segment_rollleft
+        segments:
+          - type: rollleft
+            duration_s: 1
+            rate_dps: 2
+      - id: segment_rollright
+        segments:
+          - type: rollright
+            duration_s: 1
+            rate_dps: 2
+      - id: segment_turnleft
+        segments:
+          - type: turnleft
+            duration_s: 1
+            rate_dps: 2
+      - id: segment_turnright
+        segments:
+          - type: turnright
+            duration_s: 1
+            rate_dps: 2
+      - id: segment_coturnleft
+        segments:
+          - type: coturnleft
+            duration_s: 1
+            rate_dps: 30
+            transition_s: 0.5
+      - id: segment_coturnright
+        segments:
+          - type: coturnright
+            duration_s: 1
+            rate_dps: 30
+            transition_s: 0.5
+      - id: segment_eightturn
+        segments:
+          - type: 8turn
+            rate_dps: 90
+            transition_s: 0.5
+      - id: segment_sturn
+        segments:
+          - type: sturn
+            rate_dps: 90
+            transition_s: 0.5
+      - id: segment_climb
+        segments:
+          - type: climb
+            duration_s: 1
+            rate_dps: 2
+            uniform_s: 0
+      - id: segment_descent
+        segments:
+          - type: descent
+            duration_s: 1
+            rate_dps: 2
+            uniform_s: 0
+      - id: segment_user
+        segments:
+          - type: user
+            duration_s: 1
+            rate_dps: [0, 0, 1]
+            acceleration_mps2: [0, 0, 0]
+      - id: segment_static
+        segments:
+          - type: static
+            duration_s: 3
+            deceleration_mps2: 10
+instances:
+  branch_observations:
+    trajectory: branch_catalog
+    init_params:
+      Freq_IMU: 100
+      Freq_timeupdate: 100
+      Freq_meaupdate: 10
+      Freq_master_update: 25
+      Duration_CA: 5
+      Duration_FA: 10
+      Duration_TA: 20
+      level_arm_reciver: [0, 0, 0]
+      level_arm_master: [0, 0, 0]
+      AlignMode: all_external
+      Imu_Data_Mode: rfu
+      Fix_mode: vp
+      Gps_Data_Mode: enu
+      Pulse_Data_Trigger_Mode: external
+    initial_input:
+      avp:
+        source: trajectory_initial
+      origin:
+        source: trajectory_initial
+        azimuth_deg: 0
+    control:
+      after_alignment: integrated
+      switches: []
+    errors:
+      # 同一 target 的已启用源逐拍相加；n 为试次轴，t 为全局 IMU 时间轴。
+      # zero 不施加误差；typical 取各源 typical；monte_carlo 取 models 输出。
+
+      # 1. 陀螺角速度误差 → imu.gyro_additive（deg/h）
+      # n：每试次固定的重复性
+      gyro_repeatability:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0.1, -0.1, 0.1]
+        axis: n
+        models:
+          - id: gaussian_component
+            type: gaussian
+            mean: [0, 0, 0]
+            sigma: [0.1, 0.1, 0.1]
+      # t：随全局 IMU 时间变化的稳定性和白噪声
+      gyro_stability:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0.02, 0.02, 0.02]
+        axis: t
+        models:
+          - id: slow
+            type: markov1
+            mean: [0, 0, 0]
+            sigma: [0.02, 0.02, 0.02]
+            correlation_s: [100, 100, 100]
+      gyro_arw:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0, 0, 0]
+        axis: t
+        models:
+          - id: white
+            type: white_psd
+            psd: [8.46159499407524e-12, 8.46159499407524e-12, 8.46159499407524e-12]
+            psd_unit: rad^2/s
+      # t：有界均匀分布；用于覆盖区间激活分支
+      gyro_t_uniform:
+        enabled: true
+        activation:
+          mode: intervals
+          intervals:
+            - start_s: 1
+              end_s: 3
+        target: imu.gyro_additive
+        unit: deg/h
+        typical: [0, 0, 0]
+        axis: t
+        models:
+          - id: bounded
+            type: uniform
+            low: [-0.01, -0.01, -0.01]
+            high: [0.01, 0.01, 0.01]
+
+      # 2. 加速度计比力误差 → imu.accel_additive（m/s^2）
+      # n：每试次固定的重复性和相关漂移
+      accel_repeatability:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0.000980665, -0.000980665, 0.000980665]
+        axis: n
+        models:
+          - id: gaussian_component
+            type: gaussian
+            mean: [0, 0, 0]
+            sigma: [0.000980665, 0.000980665, 0.000980665]
+      accel_n_markov1:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0, 0, 0]
+        axis: n
+        models:
+          - id: trial_drift
+            type: markov1
+            mean: [0, 0, 0]
+            sigma: [1.0e-05, 1.0e-05, 1.0e-05]
+            correlation_trials: [2, 2, 2]
+      # t：随全局 IMU 时间变化的稳定性和白噪声
+      accel_stability:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0.000196133, 0.000196133, 0.000196133]
+        axis: t
+        models:
+          - id: slow
+            type: markov1
+            mean: [0, 0, 0]
+            sigma: [0.000196133, 0.000196133, 0.000196133]
+            correlation_s: [100, 100, 100]
+      accel_vrw:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.accel_additive
+        unit: m/s^2
+        typical: [0, 0, 0]
+        axis: t
+        models:
+          - id: white
+            type: white_psd
+            psd: [2.77777777777778e-08, 2.77777777777778e-08, 2.77777777777778e-08]
+            psd_unit: m^2/s^3
+
+      # 3. 主/子惯导几何关系（arcmin）
+      # n：固定安装角；同 target 的两个源相加
+      slave_mounting:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.mounting
+        unit: arcmin
+        typical: [66, 77, 88]
+        axis: n
+        models:
+          - id: fixed_installation
+            type: gaussian
+            mean: [66, 77, 88]
+            sigma: [0, 0, 0]
+      mount_n_markov2:
+        enabled: true
+        activation:
+          mode: stages
+          stage_ids: [segment_coturnleft, segment_coturnright]
+        target: imu.mounting
+        unit: arcmin
+        typical: [0, 0, 0]
+        axis: n
+        models:
+          - id: trial_drift
+            type: markov2
+            mean: [0, 0, 0]
+            sigma: [0.1, 0.1, 0.1]
+            correlation_trials: [2, 2, 2]
+      # t：挠曲角过程，同时产生角速度；两源同时启用时，10≤t<30 s 叠加区间源
+      slave_flexure_full:
+        enabled: true
+        activation:
+          mode: full
+        target: imu.flexure
+        unit: arcmin
+        typical: [0, 0, 0]
+        axis: t
+        models:
+          - id: second_order_flexure
+            type: markov2
+            mean: [0, 0, 0]
+            sigma: [10, 10, 10]
+            correlation_s: [0.5, 0.4, 10]
+      slave_flexure_interval:
+        enabled: true
+        activation:
+          mode: intervals
+          intervals:
+            - start_s: 10
+              end_s: 30
+        target: imu.flexure
+        unit: arcmin
+        typical: [0, 0, 0]
+        axis: t
+        models:
+          - id: second_order_flexure
+            type: markov2
+            mean: [0, 0, 0]
+            sigma: [1, 1, 1]
+            correlation_s: [0.5, 0.4, 10]
+
+      # 4. 主惯导观测
+      # n：发送时刻读取过去真值的延迟（s）
+      master_latency:
+        enabled: true
+        activation:
+          mode: full
+        target: master.delay
+        unit: s
+        typical: [0.02]
+        axis: n
+        models:
+          - id: bounded
+            type: uniform
+            low: [0.01]
+            high: [0.03]
+      # n/t：速度观测误差（m/s），两个源相加
+      master_velocity_n:
+        enabled: true
+        activation:
+          mode: full
+        target: master.velocity
+        unit: m/s
+        typical: [0, 0, 0]
+        axis: n
+        models:
+          - id: trial_offset
+            type: gaussian
+            mean: [0, 0, 0]
+            sigma: [0.01, 0.01, 0.01]
+      master_velocity:
+        enabled: true
+        activation:
+          mode: full
+        target: master.velocity
+        unit: m/s
+        typical: [0.1, 0, 0]
+        axis: t
+        models:
+          - id: white
+            type: gaussian
+            mean: [0, 0, 0]
+            sigma: [0.1, 0.1, 0.1]
+
+      # 5. GNSS 观测
+      # n/t：速度误差（m/s），两个源相加
+      gnss_velocity_n:
+        enabled: true
+        activation:
+          mode: full
+        target: gnss.velocity
+        unit: m/s
+        typical: [0, 0, 0]
+        axis: n
+        models:
+          - id: trial_offset
+            type: uniform
+            low: [-0.01, -0.01, -0.01]
+            high: [0.01, 0.01, 0.01]
+      gnss_velocity:
+        enabled: true
+        activation:
+          mode: full
+        target: gnss.velocity
+        unit: m/s
+        typical: [0.1, 0, 0]
+        axis: t
+        models:
+          - id: white
+            type: gaussian
+            mean: [0, 0, 0]
+            sigma: [0.1, 0.1, 0.1]
+      # n/t：位置误差（局部 ENU，m），两个源相加
+      gnss_position_n:
+        enabled: true
+        activation:
+          mode: full
+        target: gnss.position
+        unit: m
+        typical: [0, 0, 0]
+        axis: n
+        models:
+          - id: trial_offset
+            type: gaussian
+            mean: [0, 0, 0]
+            sigma: [0.1, 0.1, 0.1]
+      gnss_position:
+        enabled: true
+        activation:
+          mode: full
+        target: gnss.position
+        unit: m
+        typical: [1, 0, 0]
+        axis: t
+        models:
+          - id: white
+            type: gaussian
+            mean: [0, 0, 0]
+            sigma: [1, 1, 1]
+    experiments:
+      zero:
+        enabled: true
+      typical:
+        enabled: true
+      monte_carlo:
+        enabled: true
+        runs: 10
