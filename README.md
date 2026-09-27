@@ -1,6 +1,6 @@
 # SINS/GNSS 配置契约与通用核心
 
-当前处于接口设计阶段，运行支持待实现。新配置尚无端到端执行入口。
+当前提供配置驱动的 PSINS 理想轨迹、误差序列和物理观测生成；导航算法接入仍待实现。
 旧 CLI、仿真工作流、导航文件驱动和历史运行结果已移除。
 
 项目保留：
@@ -18,9 +18,18 @@ make lint test build
 ```
 
 `make build` 通过 CMake 生成 `build/libsins_navigation.a`（Windows 为对应静态库）。
-运行依赖仅 NumPy；PyYAML、jsonschema、pytest、Ruff 用于开发验证。
+运行依赖为 NumPy、PyYAML 和 jsonschema；pytest、Ruff 用于开发验证。
 测试不生成运行目录。MATLAB 对照测试只读使用 `demo_windows/` 的已有参考数据，
 缺失时明确跳过。`demo_windows/` 整体只读，不参与构建。
 
 静态契约通过仅证明所覆盖的设计约束；公式核验不证明导航算法健康或工程精度。
+生成完整示例（默认执行所有已启用实验，两个 MC 实例各 10 次）：
+
+```bash
+uv run python -m sins_feas generate
+```
+
+可用 `--instance combined`、`--experiment monte_carlo`、`--mc-runs 2` 筛选；每次在
+`runs/` 下建立新目录，保存 NPZ 数据与 JSON 清单。输出为物理 RFU 增量、ENU 速度和
+BLH 位置；C++ 轴序、GNSS 编码及导航模式由后续适配器处理。
 研究任务应遵循 [通用论证操作规范](docs/通用论证操作规范.md)。更多说明见 [文档导航](docs/README.md)。

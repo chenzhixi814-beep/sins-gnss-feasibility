@@ -4,14 +4,14 @@ version = "0.1.0"
 description = "SINS/GNSS configuration contract and PSINS mathematical core"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+  "jsonschema>=4.23",
   "numpy>=2.1",
+  "pyyaml>=6.0.3",
 ]
 
 [dependency-groups]
 dev = [
-    "jsonschema>=4.23",
     "pytest>=8.3",
-    "pyyaml>=6.0.3",
     "ruff>=0.9",
 ]
 
@@ -28,4 +28,3 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-

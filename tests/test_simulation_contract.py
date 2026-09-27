@@ -150,7 +150,7 @@ def test_transfer_example_consumes_master_and_slave_sources(config):
     assert instance["experiments"] == {
         "zero": {"enabled": True},
         "typical": {"enabled": True},
-        "monte_carlo": {"enabled": True, "runs": 100},
+        "monte_carlo": {"enabled": True, "runs": 10},
     }
     errors = instance["errors"]
     assert {source["target"] for source in errors.values()} == {

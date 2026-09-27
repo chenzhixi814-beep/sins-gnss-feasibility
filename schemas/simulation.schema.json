@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "simulation-config-v2",
-  "description": "接口设计阶段，运行支持待实现。结构验证不替代 YAML 重复键检查与跨字段语义验证。",
+  "description": "结构验证不替代生产加载器的 YAML 原文检查与跨字段语义验证。",
   "type": "object",
   "properties": {
     "version": {
