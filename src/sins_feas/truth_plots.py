@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-from itertools import pairwise
 from pathlib import Path
 
 import matplotlib
@@ -33,9 +32,14 @@ def enu_displacement(position: np.ndarray) -> np.ndarray:
 def _stage_boundaries(path: Path) -> list[tuple[float, int]]:
     with path.open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    return [(float(left["end_s"]), int(left["last_sample"]))
-            for left, right in pairwise(rows)
-            if left["stage_id"] != right["stage_id"]]
+    boundaries = []
+    last_sample = 0
+    for index, row in enumerate(rows):
+        if row["last_sample"]:
+            last_sample = int(row["last_sample"])
+        if index + 1 < len(rows) and row["stage_id"] != rows[index + 1]["stage_id"]:
+            boundaries.append((float(row["end_s"]), last_sample))
+    return boundaries
 
 
 def imu_rates(imu: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

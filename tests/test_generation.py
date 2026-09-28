@@ -210,7 +210,8 @@ def test_delay_boundary_and_interpolation(small):
     errors["delay"]["typical"] = [0.2]
     trial = generate_trial(small, truths, "combined", "typical")
     assert not trial.master_valid[1]
-    assert np.isnan(trial.master[1]).all()
+    assert np.isnan(trial.master[1, :9]).all()
+    assert trial.master[1, 9] == pytest.approx(0.1)
     assert trial.gnss_valid[3]
 
 
@@ -298,9 +299,11 @@ def test_mc_model_source_target_sum_and_psd_units(small):
 
 def test_cli_complete_artifact(small, tmp_path):
     path = tmp_path / "small.yaml"
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in ['zero']
     path.write_text(yaml.safe_dump(small), encoding="utf-8")
     result = subprocess.run([sys.executable, "-m", "sins_feas", "generate", str(path),
-                             "--output-root", str(tmp_path / "runs"), "--experiment", "zero"],
+                             "--output-root", str(tmp_path / "runs")],
                             check=True, capture_output=True, text=True)
     directory = Path(result.stdout.strip())
     metadata = json.loads((directory / "manifest.json").read_text())
@@ -379,6 +382,8 @@ def test_plot_failure_keeps_truth_and_marks_run_incomplete(small, tmp_path, monk
     from sins_feas import run
 
     path = tmp_path / "small.yaml"
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in []
     path.write_text(yaml.safe_dump(small), encoding="utf-8")
 
     def fail_avp(truth_path, segments_path, kind, output_path):
@@ -387,7 +392,7 @@ def test_plot_failure_keeps_truth_and_marks_run_incomplete(small, tmp_path, monk
         render_truth_plot(truth_path, segments_path, kind, output_path)
 
     monkeypatch.setattr(run, "render_truth_plot", fail_avp)
-    directory = run.generate_run(path, tmp_path / "runs", experiments=[])
+    directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     trajectory = metadata["trajectories"]["maneuver"]
     assert (directory / trajectory["file"]).is_file()
@@ -403,8 +408,10 @@ def test_observation_series_axes_units_times_and_validity(small, tmp_path):
     from sins_feas import run
 
     path = tmp_path / "small.yaml"
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in ['zero']
     path.write_text(yaml.safe_dump(small), encoding="utf-8")
-    directory = run.generate_run(path, tmp_path / "runs", experiments=["zero"])
+    directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     trial = metadata["trials"][0]
     with np.load(directory / trial["file"]) as observed, np.load(
@@ -439,6 +446,8 @@ def test_observation_plot_failure_retains_data_and_other_plots(small, tmp_path, 
     from sins_feas import run
 
     path = tmp_path / "small.yaml"
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in ['zero']
     path.write_text(yaml.safe_dump(small), encoding="utf-8")
     original = run.render_observation_plot
 
@@ -448,7 +457,7 @@ def test_observation_plot_failure_retains_data_and_other_plots(small, tmp_path, 
         original(kind, series, segments_path, final_time, output_path)
 
     monkeypatch.setattr(run, "render_observation_plot", fail_one)
-    directory = run.generate_run(path, tmp_path / "runs", experiments=["zero"])
+    directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     case = metadata["cases"]["combined"]
     assert metadata["status"] == "complete_with_failures"
@@ -575,13 +584,15 @@ def test_truth_browser_failure_retains_truth_and_pngs(small, tmp_path, monkeypat
     from sins_feas import run
 
     path = tmp_path / "small.yaml"
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in []
     path.write_text(yaml.safe_dump(small), encoding="utf-8")
 
     def fail_browser(*args):
         raise RuntimeError("truth viewer unavailable")
 
     monkeypatch.setattr(run, "render_truth_browser", fail_browser)
-    directory = run.generate_run(path, tmp_path / "runs", experiments=[])
+    directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     trajectory = metadata["trajectories"]["maneuver"]
     assert metadata["status"] == "complete_with_failures"
@@ -598,6 +609,8 @@ def test_yaml_mc_count_and_legacy_cli_rejected(small, tmp_path):
 
     small["instances"]["combined"]["experiments"]["monte_carlo"]["runs"] = 10
     path = tmp_path / "small.yaml"
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in ['monte_carlo']
     path.write_text(yaml.safe_dump(small), encoding="utf-8")
     output_root = tmp_path / "runs"
     rejected = subprocess.run(
@@ -606,7 +619,7 @@ def test_yaml_mc_count_and_legacy_cli_rejected(small, tmp_path):
     assert rejected.returncode != 0
     assert "unrecognized arguments: --mc-runs 2" in rejected.stderr
     assert not output_root.exists()
-    directory = run.generate_run(path, output_root, experiments=["monte_carlo"])
+    directory = run.generate_run(path, output_root)
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     assert len(metadata["trials"]) == 10
     assert [item["number"] for item in metadata["trials"]] == list(range(1, 11))
@@ -650,13 +663,15 @@ def test_interactive_failure_keeps_pngs_and_observations(small, tmp_path, monkey
     from sins_feas import run
 
     path = tmp_path / "small.yaml"
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in ['zero']
     path.write_text(yaml.safe_dump(small), encoding="utf-8")
 
     def fail_browser(*args):
         raise RuntimeError("interactive renderer unavailable")
 
     monkeypatch.setattr(run, "render_observation_browser", fail_browser)
-    directory = run.generate_run(path, tmp_path / "runs", experiments=["zero"])
+    directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     case = metadata["cases"]["combined"]
     assert metadata["status"] == "complete_with_failures"
@@ -674,10 +689,11 @@ def test_failure_record_and_cli_artifact(small, tmp_path):
         {"id": "negative", "type": "gaussian", "mean": [-1], "sigma": [0]}])
     config_path = tmp_path / "small.yaml"
     small["instances"]["combined"]["experiments"]["monte_carlo"]["runs"] = 2
+    for name, setting in small["instances"]["combined"]["experiments"].items():
+        setting["enabled"] = name in ['monte_carlo']
     config_path.write_text(yaml.safe_dump(small), encoding="utf-8")
     result = subprocess.run([sys.executable, "-m", "sins_feas", "generate", str(config_path),
-                             "--output-root", str(tmp_path / "runs"), "--instance", "combined",
-                             "--experiment", "monte_carlo",
+                             "--output-root", str(tmp_path / "runs"),
                              "--run-name", "case"], check=True, capture_output=True, text=True)
     directory = Path(result.stdout.strip())
     manifest = json.loads((directory / "manifest.json").read_text())
@@ -697,3 +713,25 @@ def test_failure_record_and_cli_artifact(small, tmp_path):
                              "--output-root", str(tmp_path / "runs"), "--run-name", "case"],
                             capture_output=True, text=True, check=False)
     assert repeat.returncode != 0
+
+
+def test_stage_boundary_after_zero_duration_row(tmp_path):
+    table = tmp_path / "segments.csv"
+    table.write_text("stage_id,last_sample,end_s\n1,4,0.2\n1,,0.2\n2,8,0.4\n",
+                     encoding="utf-8")
+    assert _stage_boundaries(table) == [(0.2, 4)]
+
+
+def test_nonfinite_physical_output_rejected(small, monkeypatch):
+    from sins_feas import generation
+
+    original = generation.transfer_slave_imu
+
+    def invalid(*args):
+        imu, attitude = original(*args)
+        imu[0, 0] = np.nan
+        return imu, attitude
+
+    monkeypatch.setattr(generation, "transfer_slave_imu", invalid)
+    with pytest.raises(generation.TrialFailure, match="non-finite physical observation"):
+        generate_trial(small, generate_trajectories(small), "combined", "zero")

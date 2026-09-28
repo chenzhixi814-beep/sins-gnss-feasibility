@@ -144,13 +144,8 @@ def validate_semantics(config: dict[str, Any]) -> None:
                     low > high for low, high in zip(model["low"], model["high"], strict=True)
                 ):
                     raise ValueError(f"instances.{name}.errors.{source_name}.{model['id']}: low>high")
-        # Alignment-end switches require a navigation response; global grid checks do not.
-        previous_global = -1.0
+        # Resolve event-relative timing, range and collisions during navigation.
         for switch in instance["control"]["switches"]:
             at = switch["at_s"]
             if not math.isclose(at * hz, round(at * hz), abs_tol=1e-8):
                 raise ValueError(f"instances.{name}.control: switch is off IMU grid")
-            if switch["time_basis"] == "global":
-                if at <= previous_global or at > counts[reference] / hz:
-                    raise ValueError(f"instances.{name}.control: global switch out of order/range")
-                previous_global = at

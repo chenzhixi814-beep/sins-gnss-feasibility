@@ -96,8 +96,8 @@ def generate_trajectories(config: dict[str, Any]) -> dict[str, Truth]:
         full_avp = np.vstack([_initial_avp(trajectory["initial"]), avp])
         for array in (imu, full_avp, segment_ids):
             array.setflags(write=False)
-        stage_array = np.r_[0, stage_ids]
-        segment_array = np.r_[0, segment_ids]
+        stage_array = np.asarray([0, *stage_ids], dtype=np.int64)
+        segment_array = np.asarray([0, *segment_ids], dtype=np.int64)
         stage_array.setflags(write=False)
         segment_array.setflags(write=False)
         result[name] = Truth(name, hz, imu, full_avp, stage_array, segment_array,
@@ -318,11 +318,11 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
         delay = target_values["master.delay"][k + 1, 0]
         q = t - delay
         read_time[k] = q
+        master[k, 9] = t
         ideal = interpolate_avp(truth, q)
         if ideal is not None:
             master[k, :9] = ideal
             master[k, 3:6] += target_values["master.velocity"][k + 1]
-            master[k, 9] = t
             master_valid[k] = True
     for k in range(gnss_stride - 1, n, gnss_stride):
         t = truth.imu[k, 6]
@@ -331,6 +331,12 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
         gnss[k, 3:6] = perturb_position(ideal[6:9], target_values["gnss.position"][k + 1])
         gnss[k, 6] = t
         gnss_valid[k] = True
+    if (not np.all(np.isfinite(imu)) or
+            not np.all(np.isfinite(master[master_valid])) or
+            not np.all(np.isfinite(gnss[gnss_valid])) or
+            not np.all(np.isfinite(flexure_rate))):
+        raise TrialFailure("non-finite physical observation or flexure rate",
+                           n_models, n_sources, n_targets)
     return Trial(instance_id, experiment, number, truth, imu, master, master_valid,
                  read_time, gnss, gnss_valid, target_values, source_series, flexure_rate,
                  n_models, n_sources,

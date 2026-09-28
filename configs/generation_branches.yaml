@@ -1,4 +1,4 @@
-# v2 生成器分支目录；init_params、initial_input、control 仅为现有契约兼容字段。
+# v2 生成分支目录；generate 仅生成物理观测，navigate 按初始化与控制字段执行导航。
 version: simulation-config-v2
 simulation:
   id: generation_branch_catalog

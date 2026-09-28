@@ -11,10 +11,10 @@ def test_reference_configuration_matches_full_matlab_psins_export():
     cfg = json.loads((Path(__file__).parent / "fixtures/matlab_trajectory.json").read_text())
     segments = expand_segments(cfg["segments"], 0.0)
     assert sum(round(segment.duration * 200) for segment in segments) == 212001
-    reference = Path("demo_windows/project-PSINS/demos/reference")
+    reference = Path(__file__).parent / "fixtures/reference"
     if not all((reference / name).is_file() for name in
                ("reference_truth_avp.csv", "reference_imu.csv")):
-        pytest.skip("local MATLAB PSINS reference output is not available")
+        pytest.skip("MATLAB PSINS reference fixture is not available")
     matlab_avp = np.loadtxt(reference / "reference_truth_avp.csv", delimiter="\t")
     matlab_imu = np.loadtxt(reference / "reference_imu.csv", delimiter="\t")
     python_imu, python_avp, _ = simulate_trajectory(**cfg)

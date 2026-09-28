@@ -631,7 +631,8 @@
             ],
             "additionalProperties": false
           },
-          "minItems": 0
+          "minItems": 0,
+          "description": "Switches on the IMU grid; navigation records actual resolution, conflicts and out-of-range events without replay."
         }
       },
       "required": [

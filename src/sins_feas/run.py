@@ -86,7 +86,7 @@ def _segment_table(path: Path, trajectory: dict[str, Any], imu_hz: int) -> int:
 
 
 def _write_index(path: Path, metadata: dict[str, Any], config: dict[str, Any]) -> None:
-    lines = [f"# {config['simulation']['id']} — 生成结果", "",
+    lines = [f"# {config['simulation']['id']} — 运行结果", "",
              f"状态：{metadata['status']}；完整性：{metadata['integrity']['passed']}", "",
              "## 轨迹", "",
              "| ID | IMU 样本 | 末时刻 s | 阶段 | 数据 | 段边界 | 交互页 | AVP 图 | IMU 图 |",
@@ -139,6 +139,18 @@ def _write_index(path: Path, metadata: dict[str, Any], config: dict[str, Any]) -
         lines.append(f"| {item['instance']} | {item['experiment']} | {item['number']} | "
                      f"{item['status']} | {reason} | [record.json]({item['manifest']}) | "
                      f"{observation} | {errors} |")
+    if metadata.get("command") == "navigate":
+        lines += ["", "## 导航原始记录（不评定健康或精度）", "",
+                  "| 工况 | 实验 | 编号 | 执行状态 | 记录 | 日志 | 结果 |",
+                  "| --- | --- | ---: | --- | --- | --- | --- |"]
+        for item in metadata["trials"]:
+            nav = item["navigation"]
+            record = f"[记录]({nav['record']})" if "record" in nav else "—"
+            log = f"[日志]({nav['log']})" if "log" in nav else "—"
+            files = " / ".join(f"[{name}]({info['file']})"
+                               for name, info in nav.get("files", {}).items()) or "—"
+            lines.append(f"| {item['instance']} | {item['experiment']} | {item['number']} | "
+                         f"{nav['status']} | {record} | {log} | {files} |")
     lines += ["", "## 工况观测逐变量图", ""]
     for case_id, case in metadata["cases"].items():
         lines += [f"### {case_id}", ""]
@@ -181,20 +193,19 @@ def _attempt_seeds(config: dict[str, Any], instance_id: str, experiment: str,
     return result
 
 
+def trial_directory(root: Path, instance: str, experiment: str, number: int) -> Path:
+    """Single path contract for generated and navigation trial artifacts."""
+    directory = root / "cases" / instance / experiment
+    return directory / f"{number:04d}" if experiment == "monte_carlo" else directory
+
+
 def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
-                 instances: list[str] | None = None, experiments: list[str] | None = None,
                  run_name: str | None = None) -> Path:
-    """Generate selected enabled experiments in a new directory, retaining failures."""
+    """Generate all YAML-enabled experiments in a new directory, retaining failures."""
     path = Path(config_path)
     config = load_config(path)
-    if instances is not None and any(item not in config["instances"] for item in instances):
-        raise ValueError("unknown selected instance")
-    if experiments is not None and any(item not in {"zero", "typical", "monte_carlo"}
-                                       for item in experiments):
-        raise ValueError("unknown selected experiment")
-    selected_instances = list(config["instances"]) if instances is None else list(dict.fromkeys(instances))
-    selected_experiments = ("zero", "typical", "monte_carlo") if experiments is None else tuple(
-        dict.fromkeys(experiments))
+    selected_instances = list(config["instances"])
+    selected_experiments = ("zero", "typical", "monte_carlo")
     truths = generate_trajectories(config)
     root = Path(output_root) / config["simulation"]["id"]
     root.mkdir(parents=True, exist_ok=True)
@@ -211,7 +222,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                     Path(__file__).with_name("config.py"),
                     Path(__file__).with_name("truth_plots.py"),
                     Path(__file__).with_name("observation_plots.py")]
-    metadata = {"artifact_version": "generation-artifacts-v2",
+    metadata = {"artifact_version": "simulation-artifacts-v3", "command": "generate",
                 "status": "running", "simulation": config["simulation"]["id"],
                 "config_sha256": _sha(path), "schema_sha256": _sha(SCHEMA_PATH),
                 "source_sha256": {item.name: _sha(item) for item in source_files},
@@ -298,7 +309,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
             if experiment == "monte_carlo":
                 count = setting["runs"]
             for number in range(1, count + 1):
-                trial_dir = directory / "cases" / instance_id / experiment / f"{number:04d}"
+                trial_dir = trial_directory(directory, instance_id, experiment, number)
                 trial_dir.mkdir(parents=True)
                 relative = trial_dir.relative_to(directory).as_posix()
                 record_file = f"{relative}/record.json"
@@ -462,8 +473,17 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                 not (directory / browser["file"]).is_file() or
                 _sha(directory / browser["file"]) != browser["sha256"]):
             integrity_errors.append(f"case {case_id}: interactive: missing or hash mismatch")
+    expected = {(instance_id, experiment, number)
+                for instance_id, instance in config["instances"].items()
+                for experiment, setting in instance["experiments"].items()
+                if setting["enabled"]
+                for number in range(1, (setting["runs"] if experiment == "monte_carlo" else 1) + 1)}
+    recorded = [(item["instance"], item["experiment"], item["number"])
+                for item in metadata["trials"]]
+    if set(recorded) != expected or len(recorded) != len(expected):
+        integrity_errors.append("YAML trial matrix coverage mismatch")
     metadata["integrity"] = {"passed": not integrity_errors, "errors": integrity_errors,
-                             "trials_expected": len(metadata["trials"]),
+                             "trials_expected": len(expected),
                              "trials_recorded": len(metadata["trials"]),
                              "truth_files": len(truths)}
     _write_index(directory / "index.md", metadata, config)

@@ -167,7 +167,8 @@ def test_document_records_discrete_markov_and_adapter_order():
     document = (ROOT / "docs/通用仿真配置接口规范.md").read_text()
     assert "均从零状态开始" in document
     assert "首个\n保留样本不保证精确稳态分布" in document
-    assert "先按 4.1.1 变换到子惯导，再加入 RFU 陀螺/加计误差，最后编码" in document
+    assert "按 4.1.1 变换子惯导 IMU，并叠加加性误差" in document
+    assert "包装层将增量除以配置周期，不额外换轴" in document
     assert "Gnss.LCT_flg=1" in document
     assert "Gnss.SatsNum=8" in document
     assert "Gnss.H_dop=Gnss.V_dop=Gnss.P_dop=1" in document
