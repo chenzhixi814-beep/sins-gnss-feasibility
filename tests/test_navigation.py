@@ -16,6 +16,8 @@ import yaml
 from sins_feas import navigation, run
 from sins_feas.config import load_config, parse_config
 from sins_feas.generation import TARGET_SIZE, generate_trajectories, generate_trial
+from sins_feas.geodesy import perturb_position
+from sins_feas.navigation_errors import calculate_errors, navigation_html
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,7 +65,7 @@ def library():
 
 def fast_plots(monkeypatch):
     # Scheduling tests retain real data generation; chart rendering has its own tests.
-    def saved(*args):
+    def saved(*args, **kwargs):
         output = args[-1]
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text("plot fixture", encoding="utf-8")
@@ -73,7 +75,7 @@ def fast_plots(monkeypatch):
 
 
 def assert_documented_arrays(path: Path, n: int) -> None:
-    document = (ROOT / "docs/NPZ数据格式协议.md").read_text()
+    document = (ROOT / "docs/npz_data_format.md").read_text()
     section = document.split(f"## {path.name}\n", 1)[1].split("\n## ", 1)[0]
     declared = re.findall(r"^\| ([a-z_][a-z_0-9]*) \| (float64|int64|bool) \| (\([^|]+?\)|\(\)) \|",
                           section, re.MULTILINE)
@@ -115,7 +117,8 @@ def test_serial_parallel_protocol_and_control(nav_config, tmp_path, monkeypatch,
         assert record["init_params"] == nav_config["instances"][trial["instance"]]["init_params"]
         assert record["initialization_calls"] == 1
         assert record["main_navigation_calls"] == 8
-        for name in ("observations.npz", "errors.npz", "navigation.npz", "alignment.npz"):
+        for name in ("observations.npz", "errors.npz", "navigation.npz", "alignment.npz",
+                     "navigation_errors.npz"):
             assert_documented_arrays(folder / name, 8)
             with (np.load(folder / name, allow_pickle=False) as one,
                   np.load(serial / folder.relative_to(parallel) / name, allow_pickle=False) as two):
@@ -158,14 +161,19 @@ def test_serial_parallel_protocol_and_control(nav_config, tmp_path, monkeypatch,
                 assert array.shape == (9, size)
                 assert array.dtype == np.float64
     assert_documented_arrays(parallel / "trajectories/short/truth.npz", 8)
+    for case in metadata["cases"].values():
+        assert len(case["output_plots"]) == 10
+        assert all(item["status"] == "complete" and
+                   hashlib.sha256((parallel / item["file"]).read_bytes()).hexdigest()
+                   == item["sha256"] for item in case["output_plots"].values())
     assert old == {p.relative_to(serial): hashlib.sha256(p.read_bytes()).hexdigest()
                    for p in serial.rglob("*") if p.is_file()}
     with pytest.raises(FileExistsError):
         navigation.navigate_run(config_path, tmp_path, run_name="serial", jobs=1)
-    # Execute the published reading example against actual five-class NPZ artifacts.
-    document = (ROOT / "docs/NPZ数据格式协议.md").read_text()
+    # Execute the published reading example against all six NPZ artifacts.
+    document = (ROOT / "docs/npz_data_format.md").read_text()
     example = document.split("```python\n", 1)[1].split("```", 1)[0]
-    exec(compile(example, "NPZ数据格式协议.md", "exec"),  # noqa: S102 - trusted repo example
+    exec(compile(example, "npz_data_format.md", "exec"),  # noqa: S102 - trusted repo example
          {"run_dir": parallel, "trajectory_id": "short", "instance_id": "external"})
 
 
@@ -365,5 +373,74 @@ def test_navigate_cli_with_actual_plots(nav_config, tmp_path):
     assert metadata["integrity"]["passed"]
     assert metadata["trials"][0]["file"] == "cases/external/zero/observations.npz"
     assert (root / "cases/external/zero/navigation.npz").is_file()
+    assert (root / "cases/external/zero/navigation_errors.npz").is_file()
+    assert "Navigation trials" in result.stderr
+    assert result.stdout.strip() == str(root)
     for plot in metadata["cases"]["external"]["plots"].values():
         assert (root / plot["file"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        assert "/plots/input/" in plot["file"]
+    for plot in metadata["cases"]["external"]["output_plots"].values():
+        assert (root / plot["file"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        assert "/plots/output/" in plot["file"]
+    browser = (root / metadata["cases"]["external"]["interactive"]["file"]).read_text()
+    assert "Alignment attitude error" in browser
+    assert not re.search(r"[\u3400-\u9fff]", browser)
+    assert browser.count('data-error="') == 9
+    assert ('</main></div><div class="workspace navigation-workspace">'
+            '<aside class="sidebar"') in browser
+    assert 'class="error-button active"' in browser
+    assert "navigation-chart" in browser
+    assert 'id="navigation-reset-view"' in browser
+    assert '"family":"system-ui, sans-serif"' in browser
+
+
+def test_navigation_error_sample_alignment_wrap_position_and_sparse_output():
+    truth = np.zeros((5, 10))
+    truth[:, 9] = np.arange(5)
+    truth[:, 6:9] = [np.deg2rad(45), np.deg2rad(120), 100]
+    truth[1, 0] = np.deg2rad(179)
+    truth[2, 2] = np.deg2rad(-179)
+    output = np.full((4, 9), np.nan)
+    output[1] = truth[2, :9]
+    output[1, 2] = np.deg2rad(179)
+    output[1, 3:6] = [1, 2, 3]
+    output[1, 6:9] = perturb_position(truth[2, 6:9], np.array([4, 5, 6]))
+    navigation_data = {"sample_index": np.arange(1, 5), "time_s": np.arange(1., 5.),
+                       "output_written": np.array([True, True, False, False]),
+                       "output_avp": output}
+    alignment = {"alignment_end_seen": np.array(True), "alignment_end_sample": np.array(1),
+                 "alignment_attitude_rad": np.array([np.deg2rad(-179), 0, 0])}
+    result = calculate_errors(truth, navigation_data, alignment)
+    assert result["alignment_attitude_error_deg"][0] == pytest.approx(2)
+    np.testing.assert_array_equal(result["output_valid"], [False, True, False, False])
+    assert result["avp_error"][1, 2] == pytest.approx(-2)
+    np.testing.assert_allclose(result["avp_error"][1, 3:9], [1, 2, 3, 4, 5, 6], atol=1e-6)
+    assert np.isnan(result["avp_error"][[0, 2, 3]]).all()
+    alignment["alignment_end_seen"] = np.array(False)
+    alignment["alignment_end_sample"] = np.array(-1)
+    incomplete = calculate_errors(truth, navigation_data, alignment)
+    assert not incomplete["output_valid"].any()
+    assert np.isnan(incomplete["alignment_attitude_error_deg"]).all()
+
+
+def test_navigation_browser_layers_all_trials_and_reports_missing_data():
+    data = {"time_s": np.array([1., 2.]), "output_valid": np.array([False, True]),
+            "avp_error": np.array([[np.nan] * 9, list(range(9))], dtype=float),
+            "alignment_valid": np.array(True), "alignment_sample": np.array(1),
+            "alignment_attitude_error_deg": np.array([1., 2., 3.])}
+    failed = {"time_s": np.empty(0), "output_valid": np.empty(0, dtype=bool),
+              "avp_error": np.empty((0, 9)), "alignment_valid": np.array(False),
+              "alignment_sample": np.array(-1),
+              "alignment_attitude_error_deg": np.full(3, np.nan),
+              "trial_status": "failed"}
+    html = navigation_html([("zero #0001", data), ("typical #0001", data),
+                            ("monte_carlo #0001", failed)])
+    assert html.count('data-error="') == 9
+    assert html.startswith('<div class="workspace navigation-workspace">'
+                           '<aside class="sidebar"')
+    assert "Attitude" in html and "Velocity" in html and "Position" in html
+    assert "item.classList.toggle('active',active)" in html
+    assert 'id="navigation-reset-view"' in html
+    assert 'const errorCount=3' in html
+    assert "monte_carlo #0001" in html and "failed" in html
+    assert "navigation-chart" in html

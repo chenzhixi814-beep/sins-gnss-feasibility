@@ -1,58 +1,65 @@
-# SINS/GNSS 物理数据生成与导航接口
+# SINS/GNSS Physical Data Generation and Navigation Interface
 
-项目已实现配置驱动的 PSINS 连续轨迹真值、误差过程与受扰 IMU、主惯导、GNSS
-物理观测生成。Python 核心包含参考公式和回归验证；C++17 导航静态库
-`sins_navigation` 通过薄共享包装库接入 YAML 驱动的导航执行、模式切换和原始记录。
-`generate` 仅生成数据；`navigate` 先生成再导航。算法健康及工程精度评定后置。
+This project generates configuration-driven PSINS continuous trajectory truth, error processes,
+and disturbed physical IMU, master INS, and GNSS observations. The Python core includes reference
+formulas and regression checks. A thin shared wrapper connects the C++17 `sins_navigation` static
+library to YAML-driven navigation trials, mode switching, and raw execution records.
+`generate` produces data only; `navigate` generates data and then runs navigation. Algorithm health
+and engineering accuracy assessments remain deferred.
 
-## 开始使用
+## Getting started
 
-在仓库根目录使用项目本地 Python 3.12 `.venv` 和 uv：
+From the repository root, use the project-local Python 3.12 `.venv` and uv:
 
 ```bash
 make sync
 make lint test build
 ```
 
-`make build` 使用 CMake 构建静态库 `sins_navigation` 和薄共享包装库。测试不生成研究运行目录；
-MATLAB 对照测试只读引用 `tests/fixtures/reference/` 中的导出数据，缺失时明确跳过。
+`make build` uses CMake to build the `sins_navigation` static library and its thin shared wrapper.
+Regression tests do not create research runs. MATLAB comparison tests read exported reference data
+from `tests/fixtures/reference/` and explicitly skip when the data is missing.
 
-默认配置生成全部轨迹和所有实例中已启用的实验：
+The default configuration processes every trajectory and every enabled experiment in each instance:
 
 ```bash
 uv run python -m sins_feas generate configs/simulation.yaml
 uv run python -m sins_feas navigate configs/simulation.yaml --jobs 4
 ```
 
-运行生成分支示例配置：
+Run the generation branch example:
 
 ```bash
 uv run python -m sins_feas generate configs/generation_branches.yaml
 ```
 
-查看输出与并发选项（全部实例和实验开关只取 YAML）：
+See output and concurrency options:
 
 ```bash
 uv run python -m sins_feas navigate --help
 ```
 
-默认配置见[完整示例](configs/simulation.yaml)；[生成分支配置](configs/generation_branches.yaml)
-覆盖代表性轨迹、误差 target、随机模型和作用范围。Monte Carlo 次数只取各实例
-YAML 中的 `experiments.monte_carlo.runs`；默认示例的 `combined` 和
-`transfer` 各运行 10 次。每次在 `runs/<simulation.id>/<run_id>/`
-创建新目录，`index.md` 是人工入口，`manifest.json` 记录状态和文件哈希。
-轨迹与实例各有离线交互页和 PNG，完整精度数据保存在 NPZ。
-zero、typical 目录直接保存文件，仅 MC 保留编号目录。
-配置路径、输出目录、运行名及并发选项详见[生成运行操作手册](docs/生成运行操作手册.md)。
+The [complete example](configs/simulation.yaml) is the default configuration. The
+[generation branch configuration](configs/generation_branches.yaml) covers representative
+trajectories, error targets, random models, and activation scopes. Monte Carlo trial counts come
+only from each instance's YAML `experiments.monte_carlo.runs`; the default `combined` and `transfer`
+instances each run 10 MC trials. Each invocation creates a new
+`runs/<simulation.id>/<run_id>/` directory. `index.md` is the human entry point, while
+`manifest.json` records statuses and file hashes. Trajectories and instances have offline
+interactive pages and PNG plots; full precision arrays are stored in NPZ files. Files for `zero`
+and `typical` trials live directly in those directories; only MC trials have numbered directories.
+See the [generation and navigation guide](docs/generation_and_navigation_guide.md) for paths and CLI options.
 
-## 规范与边界
+## Specifications and limits
 
-- [通用仿真配置接口规范](docs/通用仿真配置接口规范.md)与
-  [JSON Schema](schemas/simulation.schema.json)：唯一配置契约、单位和验证职责。
-- [PSINS 轨迹发生器接口规范](docs/PSINS轨迹发生器接口规范.md)：轨迹段、数组和参考公式。
-- [C++ 原生头文件](cpp/navi_algorithm.h)：导航算法接口，本轮保持原生算法不变。
-- [NPZ 数据格式协议](docs/NPZ数据格式协议.md)：全部五类 NPZ 的字段、dtype、形状、单位和读取示例。
-- [通用论证操作规范](docs/通用论证操作规范.md)：真值、接口、算法健康和工程精度的分层证据要求。
+- [Simulation configuration specification](docs/simulation_configuration_spec.md) and
+  [JSON Schema](schemas/simulation.schema.json): the configuration contract, units, and validation responsibilities.
+- [PSINS trajectory guide](docs/psins_trajectory_guide.md): trajectory segments, arrays, and reference formulas.
+- [Native C++ header](cpp/navi_algorithm.h): the navigation algorithm interface; native algorithm sources remain unchanged.
+- [NPZ data format](docs/npz_data_format.md): fields, dtypes, shapes, units, and a reading example for all six NPZ artifacts.
+- [Feasibility evidence guidelines](docs/feasibility_evidence_guidelines.md): distinct requirements for truth, interface, algorithm health, and engineering accuracy evidence.
 
-当前生成观测使用 RFU IMU 增量、ENU 速度和 BLH 位置；包装层仅转换增量为速率，
-原样传递配置中的初始化格式枚举，由原生算法解释，不覆盖配置或另行重排观测。静态契约和公式核验不能证明导航算法健康或工程精度。
+Generated observations use RFU IMU increments, ENU velocity, and BLH position. The wrapper converts
+increments to rates once and passes configured format enums through to the native algorithm. It
+does not override the configuration or reorder observations. Static contract checks and formula
+comparisons alone cannot establish navigation algorithm health or engineering accuracy.

@@ -157,15 +157,15 @@ def render_truth_browser(trajectory_id: str, truth_path: Path, segments_path: Pa
         values[f"avp_position_{axis}"] = (avp[:, 9], displacement[:, index])
     values["track_east_north"] = (displacement[:, 0], displacement[:, 1])
     groups = (
-        ("IMU", tuple((f"角速度 {axis.upper()}", f"imu_gyro_{axis}") for axis in "rfu") +
-         tuple((f"比力 {axis.upper()}", f"imu_accel_{axis}") for axis in "rfu")),
-        ("真值 AVP", tuple((f"姿态 {axis.title()}", f"avp_attitude_{axis}")
+        ("IMU", tuple((f"Angular rate {axis.upper()}", f"imu_gyro_{axis}") for axis in "rfu") +
+         tuple((f"Specific force {axis.upper()}", f"imu_accel_{axis}") for axis in "rfu")),
+        ("Truth AVP", tuple((f"Attitude {axis.title()}", f"avp_attitude_{axis}")
                           for axis in ("pitch", "roll", "yaw")) +
-         tuple((f"速度 {axis.title()}", f"avp_velocity_{axis}")
+         tuple((f"Velocity {axis.title()}", f"avp_velocity_{axis}")
                for axis in ("east", "north", "up")) +
-         tuple((f"位置 {axis.title()}", f"avp_position_{axis}")
+         tuple((f"Position {axis.title()}", f"avp_position_{axis}")
                for axis in ("east", "north", "up"))),
-        ("轨迹", (("East–North", "track_east_north"),)),
+        ("Trajectory", (("East–North", "track_east_north"),)),
     )
     markers = [0] + [index for _, index in _stage_boundaries(segments_path)]
     render_observation_browser(trajectory_id, [("truth", values)], segments_path,

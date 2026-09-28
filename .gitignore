@@ -6,8 +6,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 runs/
+demo_windows/
 *.pyc
-demo_windows/project-PSINS/demos/reference/
 
 # Editors and operating-system metadata
 .vscode/
@@ -45,10 +45,6 @@ ipch/
 *.dll
 *.tlog
 *.lastbuildstate
-
-# Historical multi-gigabyte experiment products. Keep Input/ as regression data.
-demo_windows/testing_TA_master_slave/Output/
-demo_windows/testing_TA_master_slave/Data_processing/
 
 # Temporary Office files and local logs
 ~$*

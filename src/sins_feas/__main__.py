@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 
 from .navigation import DEFAULT_JOBS, navigate_run
+from .progress import Progress
 from .run import generate_run
 
 
@@ -28,9 +29,11 @@ def main() -> None:
             command.add_argument("--jobs", type=positive_jobs, default=DEFAULT_JOBS)
     args = parser.parse_args()
     if args.command == "generate":
-        print(generate_run(args.config, args.output_root, run_name=args.run_name))
+        print(generate_run(args.config, args.output_root, run_name=args.run_name,
+                           progress=Progress(True)))
     else:
-        print(navigate_run(args.config, args.output_root, run_name=args.run_name, jobs=args.jobs))
+        print(navigate_run(args.config, args.output_root, run_name=args.run_name,
+                           jobs=args.jobs, progress=Progress(True)))
 
 
 if __name__ == "__main__":

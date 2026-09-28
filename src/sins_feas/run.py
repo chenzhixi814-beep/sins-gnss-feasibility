@@ -29,6 +29,7 @@ from .observation_plots import (
     render_observation_browser,
     render_observation_plot,
 )
+from .progress import Progress
 from .trajectory import expand_segments
 from .truth_plots import render_truth_browser, render_truth_plot
 
@@ -151,22 +152,31 @@ def _write_index(path: Path, metadata: dict[str, Any], config: dict[str, Any]) -
                                for name, info in nav.get("files", {}).items()) or "—"
             lines.append(f"| {item['instance']} | {item['experiment']} | {item['number']} | "
                          f"{nav['status']} | {record} | {log} | {files} |")
-    lines += ["", "## 工况观测逐变量图", ""]
+    lines += ["", "## 工况输入与导航误差图", ""]
     for case_id, case in metadata["cases"].items():
         lines += [f"### {case_id}", ""]
         if case["status"] == "no_data":
             lines += ["无可绘制数据：该工况没有成功的观测试次。", ""]
+            for kind, plot in case.get("output_plots", {}).items():
+                if plot["status"] == "complete":
+                    lines.append(f"- [输出：{kind}.png]({plot['file']})")
+            lines.append("")
             continue
         browser = case["interactive"]
         if browser["status"] == "complete":
             lines += [f"[交互式曲线查看器]({browser['file']})：悬停读数、缩放、平移和切换变量。", ""]
         else:
             lines += [f"交互式曲线查看器生成失败：{browser['error']}", ""]
-        lines += ["| 变量 | 图片 | 状态或失败原因 |", "| --- | --- | --- |"]
+        lines += ["| 分类 | 变量 | 图片 | 状态或失败原因 |",
+                  "| --- | --- | --- | --- |"]
         for kind, plot in case["plots"].items():
             link = f"[{kind}.png]({plot['file']})" if plot["status"] == "complete" else "—"
             reason = (plot.get("error") or plot["status"]).replace("|", "\\|")
-            lines.append(f"| {kind} | {link} | {reason} |")
+            lines.append(f"| input | {kind} | {link} | {reason} |")
+        for kind, plot in case.get("output_plots", {}).items():
+            link = f"[{kind}.png]({plot['file']})" if plot["status"] == "complete" else "—"
+            reason = (plot.get("error") or plot["status"]).replace("|", "\\|")
+            lines.append(f"| output | {kind} | {link} | {reason} |")
         lines.append("")
     if metadata["integrity"]["errors"]:
         lines += ["", "## 完整性错误", ""]
@@ -200,13 +210,17 @@ def trial_directory(root: Path, instance: str, experiment: str, number: int) -> 
 
 
 def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
-                 run_name: str | None = None) -> Path:
+                 run_name: str | None = None, progress: Progress | None = None) -> Path:
     """Generate all YAML-enabled experiments in a new directory, retaining failures."""
     path = Path(config_path)
     config = load_config(path)
     selected_instances = list(config["instances"])
     selected_experiments = ("zero", "typical", "monte_carlo")
+    progress = progress or Progress()
+    progress.stage("Trajectory generation", len(config["trajectories"]))
     truths = generate_trajectories(config)
+    for _ in truths:
+        progress.advance()
     root = Path(output_root) / config["simulation"]["id"]
     root.mkdir(parents=True, exist_ok=True)
     name = run_name or (datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "_" +
@@ -221,7 +235,8 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                     Path(__file__).with_name("geodesy.py"),
                     Path(__file__).with_name("config.py"),
                     Path(__file__).with_name("truth_plots.py"),
-                    Path(__file__).with_name("observation_plots.py")]
+                    Path(__file__).with_name("observation_plots.py"),
+                    Path(__file__).with_name("progress.py")]
     metadata = {"artifact_version": "simulation-artifacts-v3", "command": "generate",
                 "status": "running", "simulation": config["simulation"]["id"],
                 "config_sha256": _sha(path), "schema_sha256": _sha(SCHEMA_PATH),
@@ -240,6 +255,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
     (directory / "config.yaml").write_bytes(path.read_bytes())
     _write_json(directory / "config.normalized.json", config)
     metadata["normalized_config_sha256"] = _sha(directory / "config.normalized.json")
+    progress.stage("Trajectory artifacts and plots", len(truths) * 4)
     for name, truth in truths.items():
         trajectory_dir = directory / "trajectories" / name
         trajectory_dir.mkdir(parents=True)
@@ -269,6 +285,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                                           "stage_names": truth.stage_names,
                                           "final_time_s": float(truth.avp[-1, 9]),
                                           "plots": {}}
+        progress.advance()
         for kind in ("avp_overview", "imu_overview"):
             plot_file = f"trajectories/{name}/plots/{kind}.png"
             output = directory / plot_file
@@ -284,6 +301,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                 metadata["trajectories"][name]["plots"][kind] = {
                     "status": "failed", "file": None, "sha256": None,
                     "error": f"{type(exc).__name__}: {exc}"}
+            progress.advance()
         browser_file = f"trajectories/{name}/interactive.html"
         output = directory / browser_file
         temporary = output.with_name(".interactive.tmp")
@@ -298,6 +316,11 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
             metadata["trajectories"][name]["interactive"] = {
                 "status": "failed", "file": None, "sha256": None,
                 "error": f"{type(exc).__name__}: {exc}"}
+        progress.advance()
+    progress.stage("Observation trials", sum(setting["runs"] if experiment == "monte_carlo" else 1
+                                      for instance in config["instances"].values()
+                                      for experiment, setting in instance["experiments"].items()
+                                      if setting["enabled"]))
     _write_json(directory / "manifest.json", metadata)
     for instance_id in selected_instances:
         instance = config["instances"][instance_id]
@@ -356,6 +379,8 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                                            "error_file": record.get("error_file"),
                                            "error": record.get("error")})
                 _write_json(directory / "manifest.json", metadata)
+                progress.advance()
+    progress.stage("Observation plots", len(selected_instances) * (len(PLOT_LABELS) + 1))
     for instance_id in selected_instances:
         trajectory_id = config["instances"][instance_id]["trajectory"]
         trajectory = metadata["trajectories"][trajectory_id]
@@ -370,13 +395,15 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                                    "reason": case["reason"]}
         metadata["cases"][instance_id] = case
         if not saved:
+            for _ in range(len(PLOT_LABELS) + 1):
+                progress.advance()
             continue
         with np.load(directory / trajectory["file"]) as truth_arrays:
             origin = truth_arrays["avp"][0, 6:9]
         series = [(f"{experiment} #{number:04d}", observation_series(file, origin))
                   for experiment, number, file in saved]
         for kind in PLOT_LABELS:
-            plot_file = f"cases/{instance_id}/plots/{kind}.png"
+            plot_file = f"cases/{instance_id}/plots/input/{kind}.png"
             output = directory / plot_file
             temporary = output.with_name(f".{kind}.tmp")
             try:
@@ -391,6 +418,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                 case["status"] = "failed"
                 case["plots"][kind] = {"status": "failed", "file": None, "sha256": None,
                                        "error": f"{type(exc).__name__}: {exc}"}
+            progress.advance()
         browser_file = f"cases/{instance_id}/interactive.html"
         output = directory / browser_file
         temporary = output.with_name(".interactive.tmp")
@@ -407,6 +435,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
             case["status"] = "failed"
             case["interactive"] = {"status": "failed", "file": None, "sha256": None,
                                    "error": f"{type(exc).__name__}: {exc}"}
+        progress.advance()
         _write_json(directory / "manifest.json", metadata)
     plot_failures = any(item["interactive"]["status"] == "failed"
                         for item in metadata["trajectories"].values()) or any(

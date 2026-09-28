@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from html import escape
 from pathlib import Path
 
@@ -29,6 +30,33 @@ PLOT_LABELS = {
     **{f"gnss_position_{axis}": f"GNSS {axis} displacement from truth start (m)"
        for axis in ("east", "north", "up")},
 }
+
+PLOTLY_CONFIG = {"scrollZoom": True, "displaylogo": False, "responsive": True}
+
+
+def interactive_line_style(label: str) -> dict[str, str | float]:
+    """Keep observation and navigation trial colors and weights identical."""
+    if label.startswith("monte_carlo"):
+        return {"color": "rgba(44,160,44,0.45)", "width": 1}
+    if label.startswith("zero") or label == "truth":
+        return {"color": "#1f77b4", "width": 2.2, "dash": "solid"}
+    return {"color": "#ff7f0e", "width": 2.2, "dash": "dash"}
+
+
+def style_interactive_figure(figure: go.Figure, y_title: str, final_time: float,
+                             x_title: str) -> None:
+    """Apply the same typography, axes, spacing, legend and interaction defaults."""
+    figure.update_layout(
+        height=610, template="plotly_white", hovermode="closest", dragmode="zoom",
+        margin={"t": 28, "r": 32, "b": 90, "l": 76},
+        paper_bgcolor="white", plot_bgcolor="white",
+        font={"family": "system-ui, sans-serif", "color": "#334155", "size": 12},
+        xaxis={"title": x_title, "range": [0, final_time],
+               "gridcolor": "#e8edf5", "zerolinecolor": "#d7deea",
+               "showspikes": True, "spikecolor": "#94a3b8", "spikedash": "dot"},
+        yaxis={"title": y_title, "gridcolor": "#e8edf5", "zerolinecolor": "#d7deea"},
+        legend={"orientation": "h", "y": -0.2, "x": 0, "font": {"size": 12}},
+        hoverlabel={"bgcolor": "white", "font": {"color": "#172033"}})
 
 
 def observation_series(path: Path, origin: np.ndarray) -> dict[str, tuple[np.ndarray, np.ndarray]]:
@@ -101,7 +129,8 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
                                labels: dict[str, str] | None = None,
                                groups: tuple | None = None,
                                truth_track_time: np.ndarray | None = None,
-                               track_markers: list[int] | None = None) -> None:
+                               track_markers: list[int] | None = None,
+                               navigation_section: str = "") -> None:
     """Write one self-contained, offline viewer for all 21 saved observation series."""
     figure = go.Figure()
     labels = PLOT_LABELS if labels is None else labels
@@ -109,12 +138,7 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
     for kind in kinds:
         for label, values in series:
             time, samples = values[kind]
-            if label.startswith("monte_carlo"):
-                line = {"color": "rgba(44,160,44,0.45)", "width": 1}
-            elif label.startswith("zero") or label == "truth":
-                line = {"color": "#1f77b4", "width": 2.2, "dash": "solid"}
-            else:
-                line = {"color": "#ff7f0e", "width": 2.2, "dash": "dash"}
+            line = interactive_line_style(label)
             track = kind == "track_east_north"
             markers = None
             if track:
@@ -130,40 +154,33 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
                                "t=%{x:.12g} s<br>value=%{y:.15g}<extra>%{fullData.name}</extra>")))
     for boundary, _ in _stage_boundaries(segments_path):
         figure.add_vline(x=boundary, line_color="#777", line_dash="dot", line_width=1)
-    figure.update_layout(
-        height=610, template="plotly_white", hovermode="closest", dragmode="zoom",
-        margin={"t": 28, "r": 32, "b": 90, "l": 76},
-        paper_bgcolor="white", plot_bgcolor="white",
-        font={"family": "system-ui, sans-serif", "color": "#334155", "size": 12},
-        xaxis={"title": "Time (s); IMU sample time", "range": [0, final_time],
-               "gridcolor": "#e8edf5", "zerolinecolor": "#d7deea",
-               "showspikes": True, "spikecolor": "#94a3b8", "spikedash": "dot"},
-        yaxis={"title": labels[kinds[0]], "gridcolor": "#e8edf5",
-               "zerolinecolor": "#d7deea"},
-        legend={"orientation": "h", "y": -0.2, "x": 0, "font": {"size": 12}},
-        hoverlabel={"bgcolor": "white", "font": {"color": "#172033"}})
+    style_interactive_figure(figure, labels[kinds[0]], final_time,
+                             "Time (s); IMU sample time")
     chart = figure.to_html(full_html=False, include_plotlyjs=True,
-                           config={"scrollZoom": True, "displaylogo": False,
-                                   "responsive": True}, div_id="observation-chart")
+                           config=PLOTLY_CONFIG, div_id="observation-chart")
+    # Plotly's bundled calendar code contains Han literals; keep the offline script
+    # equivalent while ensuring the generated HTML contains no Chinese characters.
+    chart = re.sub(r"[\u3400-\u9fff\uf900-\ufaff]",
+                   lambda match: f"\\u{ord(match.group()):04x}", chart)
     groups = groups or (
-        ("IMU", (("角速度 R", "imu_gyro_r"), ("角速度 F", "imu_gyro_f"),
-                 ("角速度 U", "imu_gyro_u"), ("比力 R", "imu_accel_r"),
-                 ("比力 F", "imu_accel_f"), ("比力 U", "imu_accel_u"))),
-        ("主惯导 AVP", (("姿态 Pitch", "master_attitude_pitch"),
-                      ("姿态 Roll", "master_attitude_roll"),
-                      ("姿态 Yaw", "master_attitude_yaw"),
-                      ("速度 East", "master_velocity_east"),
-                      ("速度 North", "master_velocity_north"),
-                      ("速度 Up", "master_velocity_up"),
-                      ("位置 East", "master_position_east"),
-                      ("位置 North", "master_position_north"),
-                      ("位置 Up", "master_position_up"))),
-        ("GNSS", (("速度 East", "gnss_velocity_east"),
-                  ("速度 North", "gnss_velocity_north"),
-                  ("速度 Up", "gnss_velocity_up"),
-                  ("位置 East", "gnss_position_east"),
-                  ("位置 North", "gnss_position_north"),
-                  ("位置 Up", "gnss_position_up"))),
+        ("IMU", (("Angular rate R", "imu_gyro_r"), ("Angular rate F", "imu_gyro_f"),
+                 ("Angular rate U", "imu_gyro_u"), ("Specific force R", "imu_accel_r"),
+                 ("Specific force F", "imu_accel_f"), ("Specific force U", "imu_accel_u"))),
+        ("Master AVP", (("Attitude Pitch", "master_attitude_pitch"),
+                        ("Attitude Roll", "master_attitude_roll"),
+                        ("Attitude Yaw", "master_attitude_yaw"),
+                        ("Velocity East", "master_velocity_east"),
+                        ("Velocity North", "master_velocity_north"),
+                        ("Velocity Up", "master_velocity_up"),
+                        ("Position East", "master_position_east"),
+                        ("Position North", "master_position_north"),
+                        ("Position Up", "master_position_up"))),
+        ("GNSS", (("Velocity East", "gnss_velocity_east"),
+                  ("Velocity North", "gnss_velocity_north"),
+                  ("Velocity Up", "gnss_velocity_up"),
+                  ("Position East", "gnss_position_east"),
+                  ("Position North", "gnss_position_north"),
+                  ("Position Up", "gnss_position_up"))),
     )
     navigation = []
     for heading, entries in groups:
@@ -193,6 +210,7 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
         .stat strong { color: #18243a; font-weight: 700; }
         .workspace { display: grid; grid-template-columns: 238px minmax(0, 1fr);
             align-items: start; gap: 18px; }
+        .navigation-workspace { margin-top: 18px; }
         .sidebar, .panel { background: #fff; border: 1px solid #dfe7f1;
             border-radius: 16px; box-shadow: 0 7px 26px rgba(28, 47, 84, .045); }
         .sidebar { padding: 20px 12px 18px; max-height: calc(100vh - 175px);
@@ -201,12 +219,15 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
         .nav-group { margin: 8px 0 16px; }
         .nav-group h3 { margin: 0 0 6px; padding: 0 10px; color: #8290a5;
             font-size: 11px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
-        .variable-button { display: block; width: 100%; margin: 2px 0; padding: 9px 11px;
+        .variable-button, .error-button { display: block; width: 100%; margin: 2px 0;
+            padding: 9px 11px;
             border: 0; border-radius: 9px; background: transparent; color: #42516a;
             text-align: left; font-size: 13px; cursor: pointer; }
-        .variable-button:hover { background: #f2f5fb; color: #223b75; }
-        .variable-button.active { background: #eaf0ff; color: #284eb8; font-weight: 700; }
-        .variable-button:focus-visible, .reset:focus-visible { outline: 2px solid #4169d8;
+        .variable-button:hover, .error-button:hover { background: #f2f5fb; color: #223b75; }
+        .variable-button.active, .error-button.active { background: #eaf0ff;
+            color: #284eb8; font-weight: 700; }
+        .variable-button:focus-visible, .error-button:focus-visible,
+        .reset:focus-visible { outline: 2px solid #4169d8;
             outline-offset: 2px; }
         .panel { min-width: 0; overflow: hidden; }
         .panel-head { display: flex; justify-content: space-between; align-items: flex-start;
@@ -222,6 +243,13 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
         .chart { padding: 0 14px 8px; }
         .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
             padding: 2px 28px 22px; color: #718096; font-size: 11px; }
+        .panel section { padding: 18px 28px 28px; border-top: 1px solid #e2e8f0; }
+        .panel section table { width: 100%; border-collapse: collapse; margin: 12px 0 16px;
+            font-size: 12px; }
+        .panel section th, .panel section td { border-bottom: 1px solid #e2e8f0;
+            padding: 8px; text-align: left; }
+        .navigation-panel #navigation-empty { margin: 8px 28px 18px; color: #765719;
+            font-size: 12px; }
         @media (max-width: 850px) {
             .shell { padding: 18px 12px; }
             .topline { flex-direction: column; }
@@ -281,30 +309,37 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
                 .replace("__COUNT__", str(len(series)))
                 .replace("__FINAL_TIME__", repr(final_time))
                 .replace("__TRUTH__", "true" if truth_track_time is not None else "false"))
-    html = ("<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">"
+    html = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            "<title>" + ("轨迹真值" if truth_track_time is not None else "观测曲线") +
+            "<title>" + ("Trajectory truth" if truth_track_time is not None else
+            "Observation curves") +
             " · " + escape(case_id) + "</title><style>" + styles + "</style>"
             "</head><body><div class=\"shell\"><header class=\"topline\"><div>"
-            "<div class=\"eyebrow\">Offline explorer · 离线分析</div>"
-            "<h1>" + ("轨迹真值" if truth_track_time is not None else "观测曲线") +
+            "<div class=\"eyebrow\">Offline explorer</div>"
+            "<h1>" + ("Trajectory truth" if truth_track_time is not None else
+            "Observation curves") +
             "</h1><p class=\"subtitle\">" + escape(case_id) + "</p>"
             "</div><div class=\"stats\"><span class=\"stat\"><strong>" +
-            str(len(series)) + "</strong> 条" + ("真值" if truth_track_time is not None else
-            "成功试次") + "</span><span class=\"stat\"><strong>" + str(len(kinds)) +
-            "</strong> 个变量</span><span class=\"stat\">轨迹 <strong>" +
+            str(len(series)) + "</strong> " + ("truth series" if truth_track_time is not None else
+            "successful trials") + "</span><span class=\"stat\"><strong>" + str(len(kinds)) +
+            "</strong> variables</span><span class=\"stat\">Trajectory <strong>" +
             f"{final_time:g}" + " s</strong></span></div></header><div class=\"workspace\">"
-            "<aside class=\"sidebar\"><div class=\"sidebar-title\">选择变量</div>" +
+            "<aside class=\"sidebar\"><div class=\"sidebar-title\">Select variable</div>" +
             "".join(navigation) + "</aside><main class=\"panel\"><div class=\"panel-head\">"
-            "<div><div class=\"eyebrow\">当前变量</div><h2 id=\"current-variable\">" +
+            "<div><div class=\"eyebrow\">Current variable</div><h2 id=\"current-variable\">" +
             escape(labels[kinds[0]]) + "</h2></div>"
-            "<button class=\"reset\" id=\"reset-view\" type=\"button\">重置视图</button>"
-            "</div><p class=\"hint\">悬停读数 · 框选或滚轮缩放 · 工具栏平移 · 点击图例切换试次</p>"
-            "<p class=\"delay-note\" id=\"delay-note\" hidden>主惯导 AVP 可能取自延迟读取时刻；"
-            "横轴仍为观测发送时刻。</p><div class=\"chart\">" + chart + "</div>"
-            "<div class=\"footer\"><span>阶段边界：时间图为虚线，轨迹图为圆点</span>"
-            "<span>图上数值来自保存的" + ("真值" if truth_track_time is not None else
-            "观测") + "样本；不评定导航算法或工程精度</span>"
-            "</div></main></div></div><script>" + behavior + "</script></body></html>")
+            "<button class=\"reset\" id=\"reset-view\" type=\"button\">Reset view</button>"
+            "</div><p class=\"hint\">Hover for values · Drag or scroll to zoom · "
+            "Use the toolbar to pan · Click legend entries to toggle trials</p>"
+            "<p class=\"delay-note\" id=\"delay-note\" hidden>Master AVP may come from a "
+            "delayed read time; the horizontal axis is the observation send time.</p>"
+            "<div class=\"chart\">" + chart + "</div>"
+            "<div class=\"footer\"><span>Stage boundaries: dashed lines on time plots, "
+            "dots on the trajectory plot</span>"
+            "<span>Values come from saved " + ("truth" if truth_track_time is not None else
+            "observation") + " samples; navigation health and engineering accuracy are not "
+            "assessed</span>"
+            "</div></main></div>" + navigation_section + "</div><script>" + behavior +
+            "</script></body></html>")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(html, encoding="utf-8")

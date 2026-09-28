@@ -1,7 +1,7 @@
 # generate 生成全部启用实验；navigate 生成后导航。zero/typical 无编号子目录。
 # 控制开关按实际样本解析；冲突、越界和未完成对准只留证，不补发。
 # 配置驱动轨迹与物理观测生成入口：python -m sins_feas generate。
-# Schema: ../schemas/simulation.schema.json；字段手册见 docs/通用仿真配置接口规范.md。
+# Schema: ../schemas/simulation.schema.json; field guide: docs/simulation_configuration_spec.md.
 # ID 均为本地名称；禁止 YAML 重复键、锚点、合并键和脚本表达式。
 version: simulation-config-v2
 simulation:

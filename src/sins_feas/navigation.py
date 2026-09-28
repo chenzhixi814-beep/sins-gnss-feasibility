@@ -7,13 +7,23 @@ import json
 import os
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from .generation import _initial_avp
+from .navigation_errors import (
+    ERROR_LABELS,
+    calculate_errors,
+    navigation_html,
+    render_alignment_table,
+    render_error_plot,
+    series_from_file,
+)
+from .observation_plots import observation_series, render_observation_browser
+from .progress import Progress
 from .run import _sha, _write_index, _write_json, generate_run, trial_directory
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -162,6 +172,10 @@ def run_trial(root: Path, instance_id: str, experiment: str, number: int,
                  "alignment_avp": event[5:14]}
     for name, arrays in (("navigation", navigation), ("alignment", alignment)):
         _atomic_npz(directory / f"{name}.npz", arrays)
+    truth_path = root / "trajectories" / instance["trajectory"] / "truth.npz"
+    with np.load(truth_path, allow_pickle=False) as truth_saved:
+        errors = calculate_errors(truth_saved["avp"], navigation, alignment)
+    _atomic_npz(directory / "navigation_errors.npz", errors)
     record.update(status="complete", initialization_calls=1, initialization_return=initialized,
                   main_navigation_calls=n, alignment_end_sample=int(event[0]),
                   after_alignment={"mode": control["after_alignment"],
@@ -180,7 +194,8 @@ def run_trial(root: Path, instance_id: str, experiment: str, number: int,
                           for name, arrays in (("alignment", alignment),
                                                ("navigation", navigation))},
                   files={name: {"file": name, "sha256": _sha(directory / name)}
-                         for name in ("alignment.npz", "navigation.npz")})
+                         for name in ("alignment.npz", "navigation.npz",
+                                      "navigation_errors.npz")})
     _write_json(record_path, record)
     print(f"completed: initialization_return={initialized}, alignment_sample={int(event[0])}",
           flush=True)
@@ -240,6 +255,10 @@ def verify_trial(directory: Path) -> None:
     for item in record["files"].values():
         if _sha(directory / item["file"]) != item["sha256"]:
             raise ValueError("navigation artifact hash mismatch")
+    with np.load(directory / "navigation_errors.npz", allow_pickle=False) as errors:
+        if (errors["avp_error"].shape[1] != 9 or
+                not np.all(np.isnan(errors["avp_error"][~errors["output_valid"]]))):
+            raise ValueError("navigation error shape or invalid mask mismatch")
     with (np.load(directory / "observations.npz", allow_pickle=False) as obs,
           np.load(directory / "navigation.npz", allow_pickle=False) as nav,
           np.load(directory / "alignment.npz", allow_pickle=False) as alignment):
@@ -288,17 +307,23 @@ def verify_trial(directory: Path) -> None:
 
 
 def navigate_run(config_path: str | Path, output_root: str | Path = "runs", *,
-                 run_name: str | None = None, jobs: int = DEFAULT_JOBS) -> Path:
+                 run_name: str | None = None, jobs: int = DEFAULT_JOBS,
+                 progress: Progress | None = None) -> Path:
     """Generate once, then launch at most jobs independent sequential trial processes."""
     if isinstance(jobs, bool) or not isinstance(jobs, int) or jobs < 1:
         raise ValueError("jobs must be a positive integer")
+    progress = progress or Progress()
+    progress.stage("Native build", 1)
     library = build_wrapper()
-    root = generate_run(config_path, output_root, run_name=run_name).resolve()
+    progress.advance()
+    root = generate_run(config_path, output_root, run_name=run_name,
+                        progress=progress).resolve()
     config = json.loads((root / "config.normalized.json").read_text(encoding="utf-8"))
     metadata = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     provenance = {"wrapper_abi": 1, "library_sha256": _sha(library),
                   "source_sha256": {p.relative_to(PROJECT).as_posix(): _sha(p) for p in
-                                    [Path(__file__), *sorted((PROJECT / "cpp").glob("*.cpp")),
+                                    [Path(__file__), Path(__file__).with_name("navigation_errors.py"),
+                                     *sorted((PROJECT / "cpp").glob("*.cpp")),
                                      *sorted((PROJECT / "cpp").glob("*.h")),
                                      PROJECT / "cpp/CMakeLists.txt"]}}
     metadata.update(command="navigate", navigation={"jobs": jobs, **provenance},
@@ -307,12 +332,15 @@ def navigate_run(config_path: str | Path, output_root: str | Path = "runs", *,
     metadata["status"] = "navigating"
     _write_json(root / "manifest.json", metadata)
     tasks = [trial for trial in metadata["trials"] if trial["status"] == "complete"]
+    progress.stage("Navigation trials", len(tasks))
     with ThreadPoolExecutor(max_workers=jobs) as executor:
-        futures = [executor.submit(_launch, root, trial, library, config, provenance)
-                   for trial in tasks]
-        for trial, future in zip(tasks, futures, strict=True):
+        futures = {executor.submit(_launch, root, trial, library, config, provenance): trial
+                   for trial in tasks}
+        for future in as_completed(futures):
+            trial = futures[future]
             trial["navigation"] = future.result()
             _write_json(root / "manifest.json", metadata)
+            progress.advance()
     for trial in metadata["trials"]:
         if trial["status"] != "complete":
             trial["navigation"] = {"status": "skipped", "error": "observation generation failed"}
@@ -323,6 +351,64 @@ def navigate_run(config_path: str | Path, output_root: str | Path = "runs", *,
     metadata["integrity"]["passed"] = not metadata["integrity"]["errors"]
     metadata["integrity"].update(navigation_expected=len(tasks),
                                 navigation_recorded=len(tasks), navigation_failed=len(failures))
+    progress.stage("Navigation errors and plots", len(metadata["cases"]) *
+                   (len(ERROR_LABELS) + 2))
+    for case_id, case in metadata["cases"].items():
+        trials = [item for item in metadata["trials"] if item["instance"] == case_id]
+        series = []
+        for item in trials:
+            label = f"{item['experiment']} #{item['number']:04d}"
+            if item["navigation"]["status"] == "complete":
+                file = item["navigation"]["files"]["navigation_errors.npz"]["file"]
+                data = series_from_file(root / file)
+            else:
+                data = {"time_s": np.empty(0), "output_valid": np.empty(0, dtype=bool),
+                        "avp_error": np.empty((0, 9)), "alignment_valid": np.array(False),
+                        "alignment_sample": np.array(-1),
+                        "alignment_attitude_error_deg": np.full(3, np.nan),
+                        "trial_status": item["navigation"]["status"]}
+            series.append((label, data))
+        case["output_plots"] = {}
+        plot_names = ["alignment_attitude_error", *ERROR_LABELS]
+        for kind in plot_names:
+            relative = f"cases/{case_id}/plots/output/{kind}.png"
+            output = root / relative
+            try:
+                if kind == "alignment_attitude_error":
+                    render_alignment_table(series, output)
+                else:
+                    render_error_plot(kind, series, output)
+                case["output_plots"][kind] = {"status": "complete", "file": relative,
+                                               "sha256": _sha(output)}
+            except Exception as exc:  # noqa: BLE001 - retain other evidence
+                case["output_plots"][kind] = {"status": "failed", "file": None,
+                                               "sha256": None,
+                                               "error": f"{type(exc).__name__}: {exc}"}
+                metadata["integrity"]["errors"].append(f"case {case_id}: {kind}: {exc}")
+            progress.advance()
+        if case["interactive"]["status"] == "complete":
+            try:
+                trajectory = metadata["trajectories"][case["trajectory"]]
+                with np.load(root / trajectory["file"], allow_pickle=False) as truth:
+                    origin = truth["avp"][0, 6:9]
+                observations = [(f"{item['experiment']} #{item['number']:04d}",
+                                 observation_series(root / item["file"], origin))
+                                for item in metadata["trials"] if item["instance"] == case_id
+                                and item["status"] == "complete"]
+                output = root / case["interactive"]["file"]
+                render_observation_browser(case_id, observations, root / trajectory["segments"],
+                                           trajectory["final_time_s"], output,
+                                           navigation_section=navigation_html(
+                                               series, trajectory["final_time_s"],
+                                               root / trajectory["segments"]))
+                case["interactive"]["sha256"] = _sha(output)
+            except Exception as exc:  # noqa: BLE001 - report browser failure
+                case["interactive"].update(status="failed", error=f"{type(exc).__name__}: {exc}")
+                metadata["integrity"]["errors"].append(f"case {case_id}: interactive: {exc}")
+        progress.advance()
+    metadata["integrity"]["passed"] = not metadata["integrity"]["errors"]
+    if metadata["integrity"]["errors"]:
+        metadata["status"] = "complete_with_failures"
     _write_index(root / "index.md", metadata, config)
     metadata["index"]["sha256"] = _sha(root / "index.md")
     _write_json(root / "manifest.json", metadata)

@@ -164,11 +164,11 @@ def test_transfer_example_consumes_master_and_slave_sources(config):
 
 
 def test_document_records_discrete_markov_and_adapter_order():
-    document = (ROOT / "docs/通用仿真配置接口规范.md").read_text()
-    assert "均从零状态开始" in document
-    assert "首个\n保留样本不保证精确稳态分布" in document
-    assert "按 4.1.1 变换子惯导 IMU，并叠加加性误差" in document
-    assert "包装层将增量除以配置周期，不额外换轴" in document
+    document = (ROOT / "docs/simulation_configuration_spec.md").read_text()
+    assert "Both first- and second-order filters start from zero state" in document
+    assert "first retained sample\nafter finite warm-up is not guaranteed" in document
+    assert "transform slave IMU per 4.1.1 and add additive errors" in document
+    assert "wrapper divides increments by the configured period and does not\nchange axes again" in document
     assert "Gnss.LCT_flg=1" in document
     assert "Gnss.SatsNum=8" in document
     assert "Gnss.H_dop=Gnss.V_dop=Gnss.P_dop=1" in document
@@ -182,7 +182,7 @@ def test_all_cpp_init_fields_are_required_and_documented():
     definition = SCHEMA["$defs"]["init_params"]
     assert len(fields) == 14
     assert set(fields) == set(definition["properties"]) == set(definition["required"])
-    document = (ROOT / "docs/通用仿真配置接口规范.md").read_text()
+    document = (ROOT / "docs/simulation_configuration_spec.md").read_text()
     assert all(f"`{field}`" in document for field in fields)
 
 
@@ -350,7 +350,7 @@ def test_white_psd_increment_variance_and_legacy_magnitude(config, dt):
     configured_accel = config["instances"]["combined"]["errors"]["accel_vrw"]
     assert configured_accel["enabled"] and configured_accel["target"] == "imu.accel_additive"
     assert configured_accel["axis"] == "t"
-    document = (ROOT / "docs/通用仿真配置接口规范.md").read_text()
+    document = (ROOT / "docs/simulation_configuration_spec.md").read_text()
     accel_example = load_design(re.search(r"```yaml\n(accel_vrw:.*?)```", document, re.DOTALL).group(1))
     assert configured_accel == accel_example["accel_vrw"]
     accel_psd = configured_accel["models"][0]["psd"][0]
@@ -385,7 +385,7 @@ def test_trajectory_only_and_independent_experiments(config):
 
 
 def test_document_yaml_fragments(config):
-    document = (ROOT / "docs/通用仿真配置接口规范.md").read_text()
+    document = (ROOT / "docs/simulation_configuration_spec.md").read_text()
     for text in re.findall(r"```yaml\n(.*?)```", document, re.DOTALL):
         fragment = load_design(text)
         candidate = copy.deepcopy(config)

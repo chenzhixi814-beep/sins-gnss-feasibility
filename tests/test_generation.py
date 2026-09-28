@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -340,6 +341,8 @@ def test_cli_complete_artifact(small, tmp_path):
         (directory / truth_browser["file"]).read_bytes()).hexdigest()
     assert "交互式真值查看器" in index
     truth_html = (directory / truth_browser["file"]).read_text(encoding="utf-8")
+    assert '<html lang="en">' in truth_html
+    assert not re.search(r"[\u3400-\u9fff]", truth_html)
     assert truth_html.count('class="variable-button') == 16
     assert 'data-kind="track_east_north"' in truth_html
     case = metadata["cases"]["combined"]
@@ -348,11 +351,13 @@ def test_cli_complete_artifact(small, tmp_path):
     assert all(item["status"] == "complete" for item in case["plots"].values())
     assert all((directory / item["file"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
                for item in case["plots"].values())
-    assert "cases/combined/plots/master_attitude_pitch.png" in index
+    assert "cases/combined/plots/input/master_attitude_pitch.png" in index
     browser = case["interactive"]
     assert browser["status"] == "complete"
     assert "交互式曲线查看器" in index
     html = (directory / browser["file"]).read_text(encoding="utf-8")
+    assert '<html lang="en">' in html
+    assert not re.search(r"[\u3400-\u9fff]", html)
     assert "Plotly.newPlot" in html
     assert "IMU angular rate R" in html
     assert "GNSS up displacement from truth start (m)" in html
