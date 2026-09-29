@@ -19,6 +19,8 @@ TARGET_SIZE = {"imu.gyro_additive": 3, "imu.accel_additive": 3, "imu.mounting": 
 TARGET_UNIT = {"imu.gyro_additive": "deg/h", "imu.accel_additive": "m/s^2",
                "imu.mounting": "arcmin", "imu.flexure": "arcmin", "master.delay": "s",
                "master.velocity": "m/s", "gnss.velocity": "m/s", "gnss.position": "m"}
+TRANSFER_TARGETS = frozenset({"imu.mounting", "imu.flexure", "master.delay",
+                              "master.velocity"})
 SEED_VERSION = "sha256-json-v1"
 MODEL_VERSION = "psins-discrete-v1"
 
@@ -111,6 +113,12 @@ def derive_seed(base: int, instance: str, source: str, model: str, component: in
     payload = [SEED_VERSION, base, instance, source, model, component, axis, trial]
     data = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
     return int.from_bytes(hashlib.sha256(data).digest()[:8], "big")
+
+
+def source_applies(instance: dict[str, Any], source: dict[str, Any]) -> bool:
+    """Whether a configured source contributes for this instance's alignment mode."""
+    return source["enabled"] and (source["target"] not in TRANSFER_TARGETS or
+                                  instance["init_params"]["AlignMode"] == "transfer")
 
 
 def _markov(model: dict[str, Any], component: int, axis: str, dt: float, size: int,
@@ -231,7 +239,7 @@ def generate_trial(config: dict[str, Any], truths: dict[str, Truth], instance_id
     seeds: dict[str, int] = {}
     sample_times = np.r_[0.0, truth.imu[:, 6]]
     for source_id, source in sorted(instance["errors"].items()):
-        if not source["enabled"]:
+        if not source_applies(instance, source):
             continue
         target = source["target"]
         width = TARGET_SIZE[target]

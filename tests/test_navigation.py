@@ -22,6 +22,19 @@ from sins_feas.navigation_errors import calculate_errors, navigation_html
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def source_yaml(config):
+    source_config = copy.deepcopy(config)
+    for trajectory in source_config["trajectories"].values():
+        initial = trajectory["initial"]
+        initial["speed_mps"] = float(np.linalg.norm(initial.pop("velocity_enu_mps")))
+    for instance in source_config["instances"].values():
+        avp = instance["initial_input"]["avp"]
+        if avp["source"] == "explicit":
+            initial = avp["value"]
+            initial["speed_mps"] = float(np.linalg.norm(initial.pop("velocity_enu_mps")))
+    return yaml.safe_dump(source_config)
+
+
 @pytest.fixture
 def nav_config():
     config = load_config(ROOT / "configs/simulation.yaml")
@@ -95,7 +108,7 @@ def assert_documented_arrays(path: Path, n: int) -> None:
 def test_serial_parallel_protocol_and_control(nav_config, tmp_path, monkeypatch, library):
     fast_plots(monkeypatch)
     config_path = tmp_path / "config.yaml"
-    config_path.write_text(yaml.safe_dump(nav_config), encoding="utf-8")
+    config_path.write_text(source_yaml(nav_config), encoding="utf-8")
     serial = navigation.navigate_run(config_path, tmp_path, run_name="serial", jobs=1)
     old = {p.relative_to(serial): hashlib.sha256(p.read_bytes()).hexdigest()
            for p in serial.rglob("*") if p.is_file()}
@@ -181,7 +194,7 @@ def test_process_crash_retained_and_other_trials_continue(nav_config, tmp_path, 
                                                           library):
     fast_plots(monkeypatch)
     path = tmp_path / "config.yaml"
-    path.write_text(yaml.safe_dump(nav_config), encoding="utf-8")
+    path.write_text(source_yaml(nav_config), encoding="utf-8")
     original = subprocess.run
 
     def crash_one(command, **kwargs):
@@ -338,14 +351,15 @@ def test_runtime_switch_resolution_accepted(nav_config):
     instance["control"]["switches"] += [
         {"time_basis": "global", "at_s": 8, "mode": "sins"},
         {"time_basis": "global", "at_s": 0.1, "mode": "sins"}]
-    parse_config(yaml.safe_dump(nav_config))
+    parse_config(source_yaml(nav_config))
     instance["control"]["switches"][0]["at_s"] = 0.0123
     with pytest.raises(ValueError, match="off IMU grid"):
-        parse_config(yaml.safe_dump(nav_config))
+        parse_config(source_yaml(nav_config))
 
 
 def test_sources_protocol_and_invalid_delayed_send(nav_config):
     instance = nav_config["instances"]["external"]
+    instance["init_params"]["AlignMode"] = "transfer"
     instance["errors"] = {"delay": {"enabled": True, "activation": {"mode": "full"},
                                     "target": "master.delay", "unit": "s", "typical": [1],
                                     "axis": "n", "models": []}}
@@ -362,7 +376,7 @@ def test_navigate_cli_with_actual_plots(nav_config, tmp_path):
     for name, setting in nav_config["instances"]["external"]["experiments"].items():
         setting["enabled"] = name == "zero"
     path = tmp_path / "cli.yaml"
-    path.write_text(yaml.safe_dump(nav_config), encoding="utf-8")
+    path.write_text(source_yaml(nav_config), encoding="utf-8")
     result = subprocess.run([sys.executable, "-m", "sins_feas", "navigate", str(path),
                              "--output-root", str(tmp_path), "--run-name", "cli", "--jobs", "2"],
                             capture_output=True, text=True, check=True)
@@ -439,7 +453,7 @@ def test_navigation_browser_layers_all_trials_and_reports_missing_data():
     assert html.startswith('<div class="workspace navigation-workspace">'
                            '<aside class="sidebar"')
     assert "Attitude" in html and "Velocity" in html and "Position" in html
-    assert "item.classList.toggle('active',active)" in html
+    assert 'item.classList.toggle("active", active)' in html
     assert 'id="navigation-reset-view"' in html
     assert 'const errorCount=3' in html
     assert "monte_carlo #0001" in html and "failed" in html

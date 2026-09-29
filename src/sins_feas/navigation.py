@@ -24,7 +24,8 @@ from .navigation_errors import (
 )
 from .observation_plots import observation_series, render_observation_browser
 from .progress import Progress
-from .run import _sha, _write_index, _write_json, generate_run, trial_directory
+from .run import generate_run, trial_directory
+from .run_artifacts import _sha, _write_index, _write_json, plot_artifact
 
 PROJECT = Path(__file__).resolve().parents[2]
 DEFAULT_JOBS = min(4, os.cpu_count() or 1)
@@ -323,6 +324,8 @@ def navigate_run(config_path: str | Path, output_root: str | Path = "runs", *,
     provenance = {"wrapper_abi": 1, "library_sha256": _sha(library),
                   "source_sha256": {p.relative_to(PROJECT).as_posix(): _sha(p) for p in
                                     [Path(__file__), Path(__file__).with_name("navigation_errors.py"),
+                                     Path(__file__).with_name("browser_ui.py"),
+                                     Path(__file__).with_name("run_artifacts.py"),
                                      *sorted((PROJECT / "cpp").glob("*.cpp")),
                                      *sorted((PROJECT / "cpp").glob("*.h")),
                                      PROJECT / "cpp/CMakeLists.txt"]}}
@@ -372,19 +375,15 @@ def navigate_run(config_path: str | Path, output_root: str | Path = "runs", *,
         plot_names = ["alignment_attitude_error", *ERROR_LABELS]
         for kind in plot_names:
             relative = f"cases/{case_id}/plots/output/{kind}.png"
-            output = root / relative
-            try:
-                if kind == "alignment_attitude_error":
-                    render_alignment_table(series, output)
-                else:
-                    render_error_plot(kind, series, output)
-                case["output_plots"][kind] = {"status": "complete", "file": relative,
-                                               "sha256": _sha(output)}
-            except Exception as exc:  # noqa: BLE001 - retain other evidence
-                case["output_plots"][kind] = {"status": "failed", "file": None,
-                                               "sha256": None,
-                                               "error": f"{type(exc).__name__}: {exc}"}
-                metadata["integrity"]["errors"].append(f"case {case_id}: {kind}: {exc}")
+            if kind == "alignment_attitude_error":
+                case["output_plots"][kind] = plot_artifact(
+                    root, relative, render_alignment_table, series)
+            else:
+                case["output_plots"][kind] = plot_artifact(
+                    root, relative, render_error_plot, kind, series)
+            if case["output_plots"][kind]["status"] == "failed":
+                error = case["output_plots"][kind]["error"].split(": ", 1)[-1]
+                metadata["integrity"]["errors"].append(f"case {case_id}: {kind}: {error}")
             progress.advance()
         if case["interactive"]["status"] == "complete":
             try:

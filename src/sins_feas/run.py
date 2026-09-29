@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import csv
-import hashlib
-import json
 import math
 import uuid
 from datetime import UTC, datetime
@@ -22,6 +20,7 @@ from .generation import (
     derive_seed,
     generate_trajectories,
     generate_trial,
+    source_applies,
 )
 from .observation_plots import (
     PLOT_LABELS,
@@ -30,26 +29,16 @@ from .observation_plots import (
     render_observation_plot,
 )
 from .progress import Progress
+from .run_artifacts import (
+    _sha,
+    _write_index,
+    _write_json,
+    check_generation_integrity,
+    plot_artifact,
+    trial_specs,
+)
 from .trajectory import expand_segments
 from .truth_plots import render_truth_browser, render_truth_plot
-
-
-def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _write_json(path: Path, data: dict[str, Any]) -> None:
-    def safe(value: Any) -> Any:
-        if isinstance(value, float) and not math.isfinite(value):
-            return repr(value)
-        if isinstance(value, dict):
-            return {key: safe(item) for key, item in value.items()}
-        if isinstance(value, (list, tuple)):
-            return [safe(item) for item in value]
-        return value
-
-    path.write_text(json.dumps(safe(data), ensure_ascii=False, indent=2, sort_keys=True,
-                               allow_nan=False) + "\n", encoding="utf-8")
 
 
 def _segment_table(path: Path, trajectory: dict[str, Any], imu_hz: int) -> int:
@@ -86,104 +75,6 @@ def _segment_table(path: Path, trajectory: dict[str, Any], imu_hz: int) -> int:
     return sample
 
 
-def _write_index(path: Path, metadata: dict[str, Any], config: dict[str, Any]) -> None:
-    lines = [f"# {config['simulation']['id']} — 运行结果", "",
-             f"状态：{metadata['status']}；完整性：{metadata['integrity']['passed']}", "",
-             "## 轨迹", "",
-             "| ID | IMU 样本 | 末时刻 s | 阶段 | 数据 | 段边界 | 交互页 | AVP 图 | IMU 图 |",
-             "| --- | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |"]
-    for name, info in metadata["trajectories"].items():
-        plots = info["plots"]
-        avp_link = (f"[avp_overview.png]({plots['avp_overview']['file']})"
-                    if plots["avp_overview"]["status"] == "complete" else "生成失败")
-        imu_link = (f"[imu_overview.png]({plots['imu_overview']['file']})"
-                    if plots["imu_overview"]["status"] == "complete" else "生成失败")
-        browser = info["interactive"]
-        browser_link = (f"[交互式真值查看器]({browser['file']})"
-                        if browser["status"] == "complete" else "生成失败")
-        lines.append(f"| {name} | {info['imu_samples']} | {info['final_time_s']:.6f} | "
-                     f"{', '.join(info['stage_names'])} | [truth.npz]({info['file']}) | "
-                     f"[segments.csv]({info['segments']}) | {browser_link} | "
-                     f"{avp_link} | {imu_link} |")
-    lines += ["", "## 阶段边界", "", "| 轨迹 | 阶段 | 首拍 | 末拍 | 起点 s | 终点 s |",
-              "| --- | --- | ---: | ---: | ---: | ---: |"]
-    for name, info in metadata["trajectories"].items():
-        with (path.parent / info["segments"]).open(encoding="utf-8", newline="") as stream:
-            stages: dict[str, dict[str, str]] = {}
-            for row in csv.DictReader(stream):
-                stage = stages.setdefault(row["stage_name"], row.copy())
-                if row["last_sample"]:
-                    stage["last_sample"] = row["last_sample"]
-                stage["end_s"] = row["end_s"]
-            for stage_name, stage in stages.items():
-                lines.append(f"| {name} | {stage_name} | {stage['first_sample']} | "
-                             f"{stage['last_sample']} | {stage['start_s']} | {stage['end_s']} |")
-    lines += ["", "## 工况与误差源", ""]
-    for name in metadata["selection"]["instances"]:
-        instance = config["instances"][name]
-        lines += [f"### {name} → {instance['trajectory']}", "",
-                  "| 源 | target | unit | axis | activation |",
-                  "| --- | --- | --- | --- | --- |"]
-        for source_name, source in instance["errors"].items():
-            if source["enabled"]:
-                activation = json.dumps(source["activation"], ensure_ascii=False,
-                                        separators=(",", ":"))
-                lines.append(f"| {source_name} | {source['target']} | {source['unit']} | "
-                             f"{source['axis']} | {activation} |")
-        lines.append("")
-    lines += ["## 试次", "", "| 工况 | 实验 | 编号 | 状态 | 原因 | 记录 | 观测 | 误差 |",
-              "| --- | --- | ---: | --- | --- | --- | --- | --- |"]
-    for item in metadata["trials"]:
-        reason = (item.get("error") or "—").replace("|", "\\|")
-        observation = f"[observations.npz]({item['file']})" if item["file"] else "—"
-        errors = f"[errors.npz]({item['error_file']})" if item["error_file"] else "—"
-        lines.append(f"| {item['instance']} | {item['experiment']} | {item['number']} | "
-                     f"{item['status']} | {reason} | [record.json]({item['manifest']}) | "
-                     f"{observation} | {errors} |")
-    if metadata.get("command") == "navigate":
-        lines += ["", "## 导航原始记录（不评定健康或精度）", "",
-                  "| 工况 | 实验 | 编号 | 执行状态 | 记录 | 日志 | 结果 |",
-                  "| --- | --- | ---: | --- | --- | --- | --- |"]
-        for item in metadata["trials"]:
-            nav = item["navigation"]
-            record = f"[记录]({nav['record']})" if "record" in nav else "—"
-            log = f"[日志]({nav['log']})" if "log" in nav else "—"
-            files = " / ".join(f"[{name}]({info['file']})"
-                               for name, info in nav.get("files", {}).items()) or "—"
-            lines.append(f"| {item['instance']} | {item['experiment']} | {item['number']} | "
-                         f"{nav['status']} | {record} | {log} | {files} |")
-    lines += ["", "## 工况输入与导航误差图", ""]
-    for case_id, case in metadata["cases"].items():
-        lines += [f"### {case_id}", ""]
-        if case["status"] == "no_data":
-            lines += ["无可绘制数据：该工况没有成功的观测试次。", ""]
-            for kind, plot in case.get("output_plots", {}).items():
-                if plot["status"] == "complete":
-                    lines.append(f"- [输出：{kind}.png]({plot['file']})")
-            lines.append("")
-            continue
-        browser = case["interactive"]
-        if browser["status"] == "complete":
-            lines += [f"[交互式曲线查看器]({browser['file']})：悬停读数、缩放、平移和切换变量。", ""]
-        else:
-            lines += [f"交互式曲线查看器生成失败：{browser['error']}", ""]
-        lines += ["| 分类 | 变量 | 图片 | 状态或失败原因 |",
-                  "| --- | --- | --- | --- |"]
-        for kind, plot in case["plots"].items():
-            link = f"[{kind}.png]({plot['file']})" if plot["status"] == "complete" else "—"
-            reason = (plot.get("error") or plot["status"]).replace("|", "\\|")
-            lines.append(f"| input | {kind} | {link} | {reason} |")
-        for kind, plot in case.get("output_plots", {}).items():
-            link = f"[{kind}.png]({plot['file']})" if plot["status"] == "complete" else "—"
-            reason = (plot.get("error") or plot["status"]).replace("|", "\\|")
-            lines.append(f"| output | {kind} | {link} | {reason} |")
-        lines.append("")
-    if metadata["integrity"]["errors"]:
-        lines += ["", "## 完整性错误", ""]
-        lines.extend(f"- {error}" for error in metadata["integrity"]["errors"])
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
 def _attempt_seeds(config: dict[str, Any], instance_id: str, experiment: str,
                    number: int) -> dict[str, int]:
     if experiment != "monte_carlo":
@@ -191,7 +82,7 @@ def _attempt_seeds(config: dict[str, Any], instance_id: str, experiment: str,
     result = {}
     instance = config["instances"][instance_id]
     for source_id, source in sorted(instance["errors"].items()):
-        if not source["enabled"]:
+        if not source_applies(instance, source):
             continue
         for model in sorted(source["models"], key=lambda item: item["id"]):
             for component in range(len(source["typical"])):
@@ -215,7 +106,6 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
     path = Path(config_path)
     config = load_config(path)
     selected_instances = list(config["instances"])
-    selected_experiments = ("zero", "typical", "monte_carlo")
     progress = progress or Progress()
     progress.stage("Trajectory generation", len(config["trajectories"]))
     truths = generate_trajectories(config)
@@ -236,6 +126,8 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                     Path(__file__).with_name("config.py"),
                     Path(__file__).with_name("truth_plots.py"),
                     Path(__file__).with_name("observation_plots.py"),
+                    Path(__file__).with_name("browser_ui.py"),
+                    Path(__file__).with_name("run_artifacts.py"),
                     Path(__file__).with_name("progress.py")]
     metadata = {"artifact_version": "simulation-artifacts-v3", "command": "generate",
                 "status": "running", "simulation": config["simulation"]["id"],
@@ -250,7 +142,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                           "error_targets": TARGET_UNIT},
                 "conclusion_scope": "generated truth and physical observations only; no navigation health or engineering accuracy claim",
                 "selection": {"instances": selected_instances,
-                              "experiments": selected_experiments},
+                              "experiments": ("zero", "typical", "monte_carlo")},
                 "trajectories": {}, "trials": [], "cases": {}}
     (directory / "config.yaml").write_bytes(path.read_bytes())
     _write_json(directory / "config.normalized.json", config)
@@ -288,98 +180,68 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
         progress.advance()
         for kind in ("avp_overview", "imu_overview"):
             plot_file = f"trajectories/{name}/plots/{kind}.png"
-            output = directory / plot_file
-            temporary = output.with_name(f".{kind}.tmp")
-            try:
-                render_truth_plot(directory / file, directory / segment_file, kind, temporary)
-                temporary.replace(output)
-                metadata["trajectories"][name]["plots"][kind] = {
-                    "status": "complete", "file": plot_file, "sha256": _sha(output)}
-            except Exception as exc:  # noqa: BLE001 - a plot failure must retain saved truth
-                temporary.unlink(missing_ok=True)
-                output.unlink(missing_ok=True)
-                metadata["trajectories"][name]["plots"][kind] = {
-                    "status": "failed", "file": None, "sha256": None,
-                    "error": f"{type(exc).__name__}: {exc}"}
+            metadata["trajectories"][name]["plots"][kind] = plot_artifact(
+                directory, plot_file, render_truth_plot,
+                directory / file, directory / segment_file, kind)
             progress.advance()
         browser_file = f"trajectories/{name}/interactive.html"
-        output = directory / browser_file
-        temporary = output.with_name(".interactive.tmp")
-        try:
-            render_truth_browser(name, directory / file, directory / segment_file, temporary)
-            temporary.replace(output)
-            metadata["trajectories"][name]["interactive"] = {
-                "status": "complete", "file": browser_file, "sha256": _sha(output)}
-        except Exception as exc:  # noqa: BLE001 - retain truth and PNGs
-            temporary.unlink(missing_ok=True)
-            output.unlink(missing_ok=True)
-            metadata["trajectories"][name]["interactive"] = {
-                "status": "failed", "file": None, "sha256": None,
-                "error": f"{type(exc).__name__}: {exc}"}
+        metadata["trajectories"][name]["interactive"] = plot_artifact(
+            directory, browser_file, render_truth_browser,
+            name, directory / file, directory / segment_file)
         progress.advance()
-    progress.stage("Observation trials", sum(setting["runs"] if experiment == "monte_carlo" else 1
-                                      for instance in config["instances"].values()
-                                      for experiment, setting in instance["experiments"].items()
-                                      if setting["enabled"]))
+    specs = trial_specs(config)
+    progress.stage("Observation trials", len(specs))
     _write_json(directory / "manifest.json", metadata)
-    for instance_id in selected_instances:
+    for instance_id, experiment, number in specs:
         instance = config["instances"][instance_id]
-        for experiment in selected_experiments:
-            setting = instance["experiments"][experiment]
-            if not setting["enabled"]:
-                continue
-            count = 1
-            if experiment == "monte_carlo":
-                count = setting["runs"]
-            for number in range(1, count + 1):
-                trial_dir = trial_directory(directory, instance_id, experiment, number)
-                trial_dir.mkdir(parents=True)
-                relative = trial_dir.relative_to(directory).as_posix()
-                record_file = f"{relative}/record.json"
-                record: dict[str, Any] = {"instance": instance_id, "experiment": experiment,
-                                          "number": number,
-                                          "trajectory": instance["trajectory"],
-                                          "seeds": _attempt_seeds(config, instance_id,
-                                                                  experiment, number),
-                                          "unconsumed_targets": [],
-                                          "units": TARGET_UNIT}
-                try:
-                    trial = generate_trial(config, truths, instance_id, experiment, number)
-                    file = f"{relative}/observations.npz"
-                    error_file = f"{relative}/errors.npz"
-                    np.savez_compressed(directory / file, imu=trial.imu, master=trial.master,
-                                        master_valid=trial.master_valid,
-                                        master_read_time=trial.master_read_time,
-                                        gnss=trial.gnss, gnss_valid=trial.gnss_valid)
-                    errors = {f"error_{key.replace('.', '_')}": value
-                              for key, value in trial.target_values.items()}
-                    errors.update({f"source_{key}": value
-                                   for key, value in trial.source_values.items()})
-                    errors["flexure_rate_arcmin_s"] = trial.flexure_rate
-                    np.savez_compressed(directory / error_file, **errors)
-                    record.update(status="complete", file=file, sha256=_sha(directory / file),
-                                  error_file=error_file,
-                                  error_sha256=_sha(directory / error_file),
-                                  imu_samples=len(trial.imu),
-                                  master_planned=int(np.isfinite(trial.master_read_time).sum()),
-                                  master_valid=int(trial.master_valid.sum()),
-                                  gnss_valid=int(trial.gnss_valid.sum()),
-                                  n_models=trial.n_models, n_sources=trial.n_sources,
-                                  n_targets=trial.n_targets)
-                except (ValueError, FloatingPointError, OverflowError) as exc:
-                    record.update(status="failed", error=f"{type(exc).__name__}: {exc}")
-                    if isinstance(exc, TrialFailure):
-                        record.update(n_models=exc.n_models, n_sources=exc.n_sources,
-                                      n_targets=exc.n_targets)
-                _write_json(directory / record_file, record)
-                metadata["trials"].append({"manifest": record_file, "status": record["status"],
-                                           "sha256": _sha(directory / record_file),
-                                           "instance": instance_id, "experiment": experiment,
-                                           "number": number, "file": record.get("file"),
-                                           "error_file": record.get("error_file"),
-                                           "error": record.get("error")})
-                _write_json(directory / "manifest.json", metadata)
-                progress.advance()
+        trial_dir = trial_directory(directory, instance_id, experiment, number)
+        trial_dir.mkdir(parents=True)
+        relative = trial_dir.relative_to(directory).as_posix()
+        record_file = f"{relative}/record.json"
+        record: dict[str, Any] = {"instance": instance_id, "experiment": experiment,
+                                  "number": number,
+                                  "trajectory": instance["trajectory"],
+                                  "seeds": _attempt_seeds(config, instance_id,
+                                                          experiment, number),
+                                  "unconsumed_targets": [],
+                                  "units": TARGET_UNIT}
+        try:
+            trial = generate_trial(config, truths, instance_id, experiment, number)
+            file = f"{relative}/observations.npz"
+            error_file = f"{relative}/errors.npz"
+            np.savez_compressed(directory / file, imu=trial.imu, master=trial.master,
+                                master_valid=trial.master_valid,
+                                master_read_time=trial.master_read_time,
+                                gnss=trial.gnss, gnss_valid=trial.gnss_valid)
+            errors = {f"error_{key.replace('.', '_')}": value
+                      for key, value in trial.target_values.items()}
+            errors.update({f"source_{key}": value
+                           for key, value in trial.source_values.items()})
+            errors["flexure_rate_arcmin_s"] = trial.flexure_rate
+            np.savez_compressed(directory / error_file, **errors)
+            record.update(status="complete", file=file, sha256=_sha(directory / file),
+                          error_file=error_file,
+                          error_sha256=_sha(directory / error_file),
+                          imu_samples=len(trial.imu),
+                          master_planned=int(np.isfinite(trial.master_read_time).sum()),
+                          master_valid=int(trial.master_valid.sum()),
+                          gnss_valid=int(trial.gnss_valid.sum()),
+                          n_models=trial.n_models, n_sources=trial.n_sources,
+                          n_targets=trial.n_targets)
+        except (ValueError, FloatingPointError, OverflowError) as exc:
+            record.update(status="failed", error=f"{type(exc).__name__}: {exc}")
+            if isinstance(exc, TrialFailure):
+                record.update(n_models=exc.n_models, n_sources=exc.n_sources,
+                              n_targets=exc.n_targets)
+        _write_json(directory / record_file, record)
+        metadata["trials"].append({"manifest": record_file, "status": record["status"],
+                                   "sha256": _sha(directory / record_file),
+                                   "instance": instance_id, "experiment": experiment,
+                                   "number": number, "file": record.get("file"),
+                                   "error_file": record.get("error_file"),
+                                   "error": record.get("error")})
+        _write_json(directory / "manifest.json", metadata)
+        progress.advance()
     progress.stage("Observation plots", len(selected_instances) * (len(PLOT_LABELS) + 1))
     for instance_id in selected_instances:
         trajectory_id = config["instances"][instance_id]["trajectory"]
@@ -404,37 +266,19 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                   for experiment, number, file in saved]
         for kind in PLOT_LABELS:
             plot_file = f"cases/{instance_id}/plots/input/{kind}.png"
-            output = directory / plot_file
-            temporary = output.with_name(f".{kind}.tmp")
-            try:
-                render_observation_plot(kind, series, directory / trajectory["segments"],
-                                        trajectory["final_time_s"], temporary)
-                temporary.replace(output)
-                case["plots"][kind] = {"status": "complete", "file": plot_file,
-                                       "sha256": _sha(output)}
-            except Exception as exc:  # noqa: BLE001 - retain observations and other plots
-                temporary.unlink(missing_ok=True)
-                output.unlink(missing_ok=True)
+            case["plots"][kind] = plot_artifact(
+                directory, plot_file, render_observation_plot,
+                kind, series, directory / trajectory["segments"], trajectory["final_time_s"])
+            if case["plots"][kind]["status"] == "failed":
                 case["status"] = "failed"
-                case["plots"][kind] = {"status": "failed", "file": None, "sha256": None,
-                                       "error": f"{type(exc).__name__}: {exc}"}
             progress.advance()
         browser_file = f"cases/{instance_id}/interactive.html"
-        output = directory / browser_file
-        temporary = output.with_name(".interactive.tmp")
-        try:
-            render_observation_browser(instance_id, series,
-                                       directory / trajectory["segments"],
-                                       trajectory["final_time_s"], temporary)
-            temporary.replace(output)
-            case["interactive"] = {"status": "complete", "file": browser_file,
-                                   "sha256": _sha(output)}
-        except Exception as exc:  # noqa: BLE001 - retain saved trials and PNGs
-            temporary.unlink(missing_ok=True)
-            output.unlink(missing_ok=True)
+        case["interactive"] = plot_artifact(
+            directory, browser_file, render_observation_browser,
+            instance_id, series, directory / trajectory["segments"],
+            trajectory["final_time_s"])
+        if case["interactive"]["status"] == "failed":
             case["status"] = "failed"
-            case["interactive"] = {"status": "failed", "file": None, "sha256": None,
-                                   "error": f"{type(exc).__name__}: {exc}"}
         progress.advance()
         _write_json(directory / "manifest.json", metadata)
     plot_failures = any(item["interactive"]["status"] == "failed"
@@ -445,76 +289,7 @@ def generate_run(config_path: str | Path, output_root: str | Path = "runs", *,
                             case["status"] == "failed" for case in metadata["cases"].values())
     metadata["status"] = "complete_with_failures" if plot_failures or any(
         item["status"] == "failed" for item in metadata["trials"]) else "complete"
-    integrity_errors = []
-    for name, item in metadata["trajectories"].items():
-        file = directory / item["file"]
-        if _sha(file) != item["sha256"]:
-            integrity_errors.append(f"truth {name}: hash mismatch")
-        if _sha(directory / item["segments"]) != item["segments_sha256"]:
-            integrity_errors.append(f"truth {name}: segment table hash mismatch")
-        if _sha(directory / item["summary"]) != item["summary_sha256"]:
-            integrity_errors.append(f"truth {name}: summary hash mismatch")
-        for kind, plot in item["plots"].items():
-            if plot["status"] == "failed":
-                integrity_errors.append(f"truth {name}: {kind}: {plot['error']}")
-            elif not (directory / plot["file"]).is_file() or (
-                    _sha(directory / plot["file"]) != plot["sha256"]):
-                integrity_errors.append(f"truth {name}: {kind}: missing or hash mismatch")
-        browser = item["interactive"]
-        if browser["status"] == "failed":
-            integrity_errors.append(f"truth {name}: interactive: {browser['error']}")
-        elif not (directory / browser["file"]).is_file() or (
-                _sha(directory / browser["file"]) != browser["sha256"]):
-            integrity_errors.append(f"truth {name}: interactive: missing or hash mismatch")
-        with np.load(file) as arrays:
-            if (len(arrays["imu"]) != item["imu_samples"] or
-                    len(arrays["avp"]) != item["truth_samples"] or
-                    not np.all(np.diff(arrays["avp"][:, 9]) > 0)):
-                integrity_errors.append(f"truth {name}: sample/time mismatch")
-    for item in metadata["trials"]:
-        if _sha(directory / item["manifest"]) != item["sha256"]:
-            integrity_errors.append(f"{item['manifest']}: record hash mismatch")
-        record = json.loads((directory / item["manifest"]).read_text(encoding="utf-8"))
-        if record["status"] == "complete":
-            file = directory / record["file"]
-            if _sha(file) != record["sha256"]:
-                integrity_errors.append(f"{item['manifest']}: hash mismatch")
-            if _sha(directory / record["error_file"]) != record["error_sha256"]:
-                integrity_errors.append(f"{item['manifest']}: error hash mismatch")
-            with np.load(file) as arrays:
-                if (len(arrays["imu"]) != record["imu_samples"] or
-                        int(arrays["master_valid"].sum()) != record["master_valid"] or
-                        int(arrays["gnss_valid"].sum()) != record["gnss_valid"]):
-                    integrity_errors.append(f"{item['manifest']}: count mismatch")
-        elif "error" not in record:
-            integrity_errors.append(f"{item['manifest']}: missing failure reason")
-    for case_id, case in metadata["cases"].items():
-        for kind, plot in case["plots"].items():
-            if plot["status"] == "failed":
-                integrity_errors.append(f"case {case_id}: {kind}: {plot['error']}")
-            elif not (directory / plot["file"]).is_file() or (
-                    _sha(directory / plot["file"]) != plot["sha256"]):
-                integrity_errors.append(f"case {case_id}: {kind}: missing or hash mismatch")
-        browser = case["interactive"]
-        if browser["status"] == "failed":
-            integrity_errors.append(f"case {case_id}: interactive: {browser['error']}")
-        elif browser["status"] == "complete" and (
-                not (directory / browser["file"]).is_file() or
-                _sha(directory / browser["file"]) != browser["sha256"]):
-            integrity_errors.append(f"case {case_id}: interactive: missing or hash mismatch")
-    expected = {(instance_id, experiment, number)
-                for instance_id, instance in config["instances"].items()
-                for experiment, setting in instance["experiments"].items()
-                if setting["enabled"]
-                for number in range(1, (setting["runs"] if experiment == "monte_carlo" else 1) + 1)}
-    recorded = [(item["instance"], item["experiment"], item["number"])
-                for item in metadata["trials"]]
-    if set(recorded) != expected or len(recorded) != len(expected):
-        integrity_errors.append("YAML trial matrix coverage mismatch")
-    metadata["integrity"] = {"passed": not integrity_errors, "errors": integrity_errors,
-                             "trials_expected": len(expected),
-                             "trials_recorded": len(metadata["trials"]),
-                             "truth_files": len(truths)}
+    metadata["integrity"] = check_generation_integrity(directory, metadata, config, len(truths))
     _write_index(directory / "index.md", metadata, config)
     metadata["index"] = {"file": "index.md", "sha256": _sha(directory / "index.md")}
     _write_json(directory / "manifest.json", metadata)

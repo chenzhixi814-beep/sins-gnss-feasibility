@@ -21,7 +21,7 @@ trajectories:
       imu_hz: 200
     initial:
       attitude_deg: [0, 0, 0]
-      velocity_enu_mps: [0, 0, 0]
+      speed_mps: 0
       latitude_deg: 30
       longitude_deg: 120
       altitude_m: 9000
@@ -37,7 +37,7 @@ trajectories:
 | `description` | Nonempty string | Purpose or scenario of the trajectory |
 | `sampling.imu_hz` | Positive integer Hz | Sample rate; `dt = 1 / imu_hz` |
 | `initial.attitude_deg` | `[pitch, roll, yaw]`, deg | PSINS attitude order, not `[roll, pitch, yaw]` |
-| `initial.velocity_enu_mps` | `[VE, VN, VU]`, m/s | East, north, up velocity |
+| `initial.speed_mps` | Nonnegative scalar, m/s | Initial speed along body forward |
 | `initial.latitude_deg` | deg, strictly between -90 and 90 | Geodetic latitude; poles are invalid |
 | `initial.longitude_deg` | deg, within [-180, 180] | Longitude |
 | `initial.altitude_m` | m | Ellipsoidal height |
@@ -48,6 +48,12 @@ trajectories:
 order and calls one continuous trajectory generator. Stage boundaries do not reset attitude,
 velocity, position, or time. A stage ID labels sample membership; even a stage named `alignment`
 does not start, finish, or trigger algorithm alignment.
+
+Write the initial speed magnitude as `speed_mps: 90`.
+The loader projects that speed along the initial body forward direction using pitch and yaw;
+for `[pitch, roll, yaw] = [0, 0, 100]` degrees, it resolves to approximately
+`[-88.63, -15.63, 0]` m/s ENU. A nonzero pitch also produces an up component. The core
+receives the resolved ENU vector.
 
 Truth explicitly includes the `t=0` initial state. Later rows correspond to `dt, 2dt, ...`;
 ideal IMU increments correspond to propagated samples and start at `dt`. The count for each

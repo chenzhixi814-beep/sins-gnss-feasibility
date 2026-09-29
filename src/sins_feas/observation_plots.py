@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import plotly.graph_objects as go
 
+from .browser_ui import VARIABLE_SCRIPT, panel_header, sidebar
 from .truth_plots import _stage_boundaries, enu_displacement, imu_rates
 
 PLOT_LABELS = {
@@ -135,6 +136,18 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
     figure = go.Figure()
     labels = PLOT_LABELS if labels is None else labels
     kinds = list(labels)
+    track_ranges = {}
+    if "track_east_north" in kinds:
+        east = np.concatenate([values["track_east_north"][0] for _, values in series])
+        north = np.concatenate([values["track_east_north"][1] for _, values in series])
+
+        def padded_range(samples: np.ndarray) -> list[float]:
+            low, high = float(np.min(samples)), float(np.max(samples))
+            padding = max((high - low) * 0.03, 1.0)
+            return [low - padding, high + padding]
+
+        track_ranges = {"xaxis.range": padded_range(east),
+                        "yaxis.range": padded_range(north)}
     for kind in kinds:
         for label, values in series:
             time, samples = values[kind]
@@ -182,15 +195,7 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
                   ("Position North", "gnss_position_north"),
                   ("Position Up", "gnss_position_up"))),
     )
-    navigation = []
-    for heading, entries in groups:
-        navigation.append(f'<div class="nav-group"><h3>{heading}</h3>')
-        for label, kind in entries:
-            selected = kind == kinds[0]
-            navigation.append(
-                f'<button type="button" class="variable-button{" active" if selected else ""}" '
-                f'data-kind="{kind}" aria-pressed="{str(selected).lower()}">{label}</button>')
-        navigation.append("</div>")
+    navigation = sidebar(groups, kinds[0], "variable-button", "kind")
     styles = """
         :root { color-scheme: light; font-family: system-ui, -apple-system, BlinkMacSystemFont,
             "Segoe UI", sans-serif; color: #172033; background: #f3f6fb; }
@@ -267,40 +272,36 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
         const count = __COUNT__;
         const finalTime = __FINAL_TIME__;
         const truth = __TRUTH__;
+        const trackRanges = __TRACK_RANGES__;
         const stageShapes = plot.layout.shapes || [];
         document.querySelectorAll(".variable-button").forEach(button => {
             button.addEventListener("click", () => {
                 const kind = button.dataset.kind;
-                const index = kinds.indexOf(kind);
-                const visible = Array.from({length: kinds.length * count},
-                    (_, trace) => Math.floor(trace / count) === index);
-                Plotly.update(plot, {visible}, {
+                selectVariable(plot, document.querySelectorAll(".variable-button"),
+                    button, kinds, count, labels, "current-variable", kind => ({
                     "yaxis.title.text": kind === "track_east_north"
                         ? "North displacement (m)" : labels[kind],
-                    "yaxis.autorange": true,
+                    "yaxis.autorange": kind !== "track_east_north",
+                    "yaxis.range": kind === "track_east_north"
+                        ? trackRanges["yaxis.range"] : null,
                     "yaxis.scaleanchor": kind === "track_east_north" ? "x" : null,
-                    "xaxis.autorange": kind === "track_east_north",
-                    "xaxis.range": kind === "track_east_north" ? null : [0, finalTime],
+                    "xaxis.autorange": false,
+                    "xaxis.range": kind === "track_east_north"
+                        ? trackRanges["xaxis.range"] : [0, finalTime],
                     "xaxis.title.text": kind === "track_east_north"
                         ? "East displacement (m)" : kind.startsWith("imu_")
                         ? "Time (s); IMU sample time" : truth
                         ? "Time (s); truth sample time" : "Time (s); observation send time",
                     "shapes": kind === "track_east_north" ? [] : stageShapes
-                });
-                document.getElementById("current-variable").textContent = labels[kind];
+                }));
                 document.getElementById("delay-note").hidden = !kind.startsWith("master_");
                 document.getElementById("reset-view").dataset.track =
                     String(kind === "track_east_north");
-                document.querySelectorAll(".variable-button").forEach(item => {
-                    const active = item === button;
-                    item.classList.toggle("active", active);
-                    item.setAttribute("aria-pressed", String(active));
-                });
             });
         });
         document.getElementById("reset-view").addEventListener("click", () => {
             Plotly.relayout(plot, document.getElementById("reset-view").dataset.track === "true"
-                ? {"xaxis.autorange": true, "yaxis.autorange": true}
+                ? {"xaxis.autorange": false, "yaxis.autorange": false, ...trackRanges}
                 : {"xaxis.range": [0, finalTime], "yaxis.autorange": true});
         });
     """
@@ -308,6 +309,7 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
                 .replace("__LABELS__", json.dumps(labels, ensure_ascii=False))
                 .replace("__COUNT__", str(len(series)))
                 .replace("__FINAL_TIME__", repr(final_time))
+                .replace("__TRACK_RANGES__", json.dumps(track_ranges))
                 .replace("__TRUTH__", "true" if truth_track_time is not None else "false"))
     html = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -323,13 +325,11 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
             str(len(series)) + "</strong> " + ("truth series" if truth_track_time is not None else
             "successful trials") + "</span><span class=\"stat\"><strong>" + str(len(kinds)) +
             "</strong> variables</span><span class=\"stat\">Trajectory <strong>" +
-            f"{final_time:g}" + " s</strong></span></div></header><div class=\"workspace\">"
-            "<aside class=\"sidebar\"><div class=\"sidebar-title\">Select variable</div>" +
-            "".join(navigation) + "</aside><main class=\"panel\"><div class=\"panel-head\">"
-            "<div><div class=\"eyebrow\">Current variable</div><h2 id=\"current-variable\">" +
-            escape(labels[kinds[0]]) + "</h2></div>"
-            "<button class=\"reset\" id=\"reset-view\" type=\"button\">Reset view</button>"
-            "</div><p class=\"hint\">Hover for values · Drag or scroll to zoom · "
+            f"{final_time:g}" + " s</strong></span></div></header><div class=\"workspace\">" +
+            navigation + "<main class=\"panel\">" +
+            panel_header("Current variable", labels[kinds[0]], "current-variable",
+                         "reset-view") +
+            "<p class=\"hint\">Hover for values · Drag or scroll to zoom · "
             "Use the toolbar to pan · Click legend entries to toggle trials</p>"
             "<p class=\"delay-note\" id=\"delay-note\" hidden>Master AVP may come from a "
             "delayed read time; the horizontal axis is the observation send time.</p>"
@@ -339,7 +339,8 @@ def render_observation_browser(case_id: str, series: list[tuple[str, dict]],
             "<span>Values come from saved " + ("truth" if truth_track_time is not None else
             "observation") + " samples; navigation health and engineering accuracy are not "
             "assessed</span>"
-            "</div></main></div>" + navigation_section + "</div><script>" + behavior +
+            "</div></main></div>" + navigation_section + "</div><script>" +
+            VARIABLE_SCRIPT + behavior +
             "</script></body></html>")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(html, encoding="utf-8")

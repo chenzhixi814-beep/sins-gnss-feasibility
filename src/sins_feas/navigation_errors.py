@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import plotly.graph_objects as go
 
+from .browser_ui import VARIABLE_SCRIPT, panel_header, sidebar
 from .geodesy import blh_to_ecef, enu_to_ecef_matrix
 from .observation_plots import PLOTLY_CONFIG, interactive_line_style, style_interactive_figure
 from .truth_plots import _stage_boundaries
@@ -148,50 +149,37 @@ def navigation_html(series: list[tuple[str, dict[str, np.ndarray]]],
     groups = (("Attitude", list(ERROR_LABELS.items())[:3]),
               ("Velocity", list(ERROR_LABELS.items())[3:6]),
               ("Position", list(ERROR_LABELS.items())[6:]))
-    sidebar = []
-    for heading, entries in groups:
-        sidebar.append(f'<div class="nav-group"><h3>{heading}</h3>')
-        for kind, label in entries:
-            active = kind == next(iter(ERROR_LABELS))
-            sidebar.append(
-                f'<button type="button" class="error-button{" active" if active else ""}" '
-                f'data-error="{kind}" aria-pressed="{str(active).lower()}">'
-                f'{escape(label)}</button>')
-        sidebar.append("</div>")
+    navigation_sidebar = sidebar(
+        tuple((heading, [(label, kind) for kind, label in entries])
+              for heading, entries in groups),
+        next(iter(ERROR_LABELS)), "error-button", "error",
+        aria_label="Navigation error variables")
     available = [any(np.isfinite(data["avp_error"][:, column]).any()
                      for _, data in series) for column in range(9)]
-    script = ("<script>const errorKinds=" + json.dumps(list(ERROR_LABELS)) + ";"
-              "const errorLabels=" + json.dumps(ERROR_LABELS) + ";"
-              "const errorAvailable=" + json.dumps(available) + ";"
-              f"const errorFinalTime={final_time!r};"
-              f"const errorCount={len(series)};"
-              "const navPlot=document.getElementById('navigation-chart');"
-              "document.querySelectorAll('[data-error]').forEach(button=>{"
-              "button.onclick=()=>{const kind=button.dataset.error;"
-              "const index=errorKinds.indexOf(kind);"
-              "Plotly.update(navPlot,{visible:Array.from("
-              "{length:errorKinds.length*errorCount},(_,i)=>"
-              "Math.floor(i/errorCount)===index)},{'yaxis.title.text':errorLabels[kind],"
-              "'yaxis.autorange':true,'xaxis.range':[0,errorFinalTime]});"
-              "document.getElementById('navigation-current-variable').textContent="
-              "errorLabels[kind];"
-              "document.getElementById('navigation-empty').hidden=errorAvailable[index];"
-              "document.querySelectorAll('.error-button').forEach(item=>{"
-              "const active=item===button;item.classList.toggle('active',active);"
-              "item.setAttribute('aria-pressed',String(active));});"
-              "};});"
-              "document.getElementById('navigation-reset-view').onclick=()=>{"
-              "Plotly.relayout(navPlot,{'xaxis.range':[0,errorFinalTime],"
+    script = ("<script>" + VARIABLE_SCRIPT +
+              "const errorKinds=" + json.dumps(list(ERROR_LABELS)) + ";" +
+              "const errorLabels=" + json.dumps(ERROR_LABELS) + ";" +
+              "const errorAvailable=" + json.dumps(available) + ";" +
+              f"const errorFinalTime={final_time!r};" +
+              f"const errorCount={len(series)};" +
+              "const navPlot=document.getElementById('navigation-chart');" +
+              "document.querySelectorAll('[data-error]').forEach(button=>{" +
+              "button.onclick=()=>{const index=selectVariable(navPlot," +
+              "document.querySelectorAll('.error-button'),button,errorKinds,errorCount," +
+              "errorLabels,'navigation-current-variable',kind=>({" +
+              "'yaxis.title.text':errorLabels[kind],'yaxis.autorange':true," +
+              "'xaxis.range':[0,errorFinalTime]}));" +
+              "document.getElementById('navigation-empty').hidden=errorAvailable[index];" +
+              "};});" +
+              "document.getElementById('navigation-reset-view').onclick=()=>{" +
+              "Plotly.relayout(navPlot,{'xaxis.range':[0,errorFinalTime]," +
               "'yaxis.autorange':true});};</script>")
-    return ('<div class="workspace navigation-workspace">'
-            '<aside class="sidebar" aria-label="Navigation error variables">'
-            '<div class="sidebar-title">Select variable</div>' + "".join(sidebar) +
-            '</aside><main class="panel navigation-panel"><div class="panel-head">'
-            '<div><div class="eyebrow">Navigation AVP error · Current variable</div>'
-            '<h2 id="navigation-current-variable">' +
-            escape(next(iter(ERROR_LABELS.values()))) + '</h2></div>'
-            '<button class="reset" id="navigation-reset-view" type="button">Reset view'
-            '</button></div><p class="hint">Hover for values · Drag or scroll to zoom · '
+    return ('<div class="workspace navigation-workspace">' +
+            navigation_sidebar + '<main class="panel navigation-panel">' +
+            panel_header("Navigation AVP error · Current variable",
+                         next(iter(ERROR_LABELS.values())),
+                         "navigation-current-variable", "navigation-reset-view") +
+            '<p class="hint">Hover for values · Drag or scroll to zoom · '
             'Use the toolbar to pan · Click legend entries to toggle trials</p>'
             '<div class="chart">' + chart + '</div><p id="navigation-empty"' +
             (" hidden" if available[0] else "") +

@@ -104,9 +104,16 @@ Traceable source and target totals on the global N+1 grid including t=0.
 For example, `imu.gyro_additive` becomes `error_imu_gyro_additive`, and source
 `gyro_repeatability` becomes `source_gyro_repeatability` without changing its ID. All eight
 `error_*` keys always exist and are zero for inactive or absent sources. Disabled sources have no
-`source_*` key; enabled sources still have all-zero arrays in the zero experiment. A `t` source
-varies over time; a single `n` source value is broadcast over time before activation. Do not
-mistake an `n` source array for an MC trial axis. There is no NaN or -1 missing-value encoding.
+`source_*` key; applicable enabled sources still have all-zero arrays in the zero experiment.
+A `t` source varies over time; a single `n` source value is broadcast over time before
+activation. Do not mistake an `n` source array for an MC trial axis. There is no NaN or -1
+missing-value encoding.
+
+For instances whose `init_params.AlignMode` is not `transfer`, sources targeting `imu.mounting`,
+`imu.flexure`, `master.delay`, or `master.velocity` are treated as disabled even when their
+configuration says `enabled: true`. They have no `source_*` array or model seeds in any
+experiment. Their `error_*` arrays and `flexure_rate_arcmin_s` remain present and zero. The run
+index lists only sources actually applicable to the instance.
 
 | Target | D | Component order / meaning | Unit |
 | --- | ---: | --- | --- |

@@ -73,13 +73,9 @@
           "minItems": 3,
           "maxItems": 3
         },
-        "velocity_enu_mps": {
-          "type": "array",
-          "items": {
-            "type": "number"
-          },
-          "minItems": 3,
-          "maxItems": 3
+        "speed_mps": {
+          "type": "number",
+          "minimum": 0
         },
         "latitude_deg": {
           "type": "number",
@@ -97,7 +93,7 @@
       },
       "required": [
         "attitude_deg",
-        "velocity_enu_mps",
+        "speed_mps",
         "latitude_deg",
         "longitude_deg",
         "altitude_m"

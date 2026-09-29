@@ -17,6 +17,10 @@ Schema validates fields, required values, enums, bounds, vector lengths, and loc
 **Schema acceptance alone does not establish executability or physical plausibility.** The
 production loader checks raw YAML strictly before Schema and generation cross-field semantics.
 The navigation executor resolves switches from actual responses and records each outcome.
+Run `uv run python -m sins_feas validate configs/simulation.yaml` to check strict YAML, Schema,
+and cross-field semantics before execution. The optional path defaults to `configs/simulation.yaml`.
+The command reports the first error and creates no run directory or C++ build. It does not
+generate data, navigate, or perform runtime physical checks.
 Interface acceptance does not establish truth correctness, algorithm health, or engineering
 accuracy. Evaluate future evidence in the separate layers of the
 [feasibility evidence guidelines](feasibility_evidence_guidelines.md).
@@ -44,7 +48,7 @@ defaults.
 | `trajectories.<id>.description` | Nonempty string | Trajectory purpose |
 | `.sampling.imu_hz` | Positive integer Hz, ≤4294967295 | `dt=1/imu_hz` |
 | `.initial.attitude_deg` | Three numbers, deg | `[pitch, roll, yaw]`, PSINS order |
-| `.initial.velocity_enu_mps` | Three numbers, m/s | `[VE,VN,VU]` |
+| `.initial.speed_mps` | Nonnegative number, m/s | Initial speed magnitude along body forward |
 | `.initial.latitude_deg` | Number in (-90,90) deg | Poles excluded |
 | `.initial.longitude_deg` | Number in [-180,180] deg | Longitude |
 | `.initial.altitude_m` | Number, m | Ellipsoidal height |
@@ -57,6 +61,13 @@ The initial state is at **t=0**. The first output sample is normally the state p
 one continuous generator call. Stage boundaries do not reset AVP, velocity, or time. A stage named
 `alignment` does not trigger or end algorithm alignment. Global time starts at t=0; instances
 sharing a trajectory use the same undisturbed truth without modifying it.
+
+The loader resolves `speed_mps` into ENU velocity along the initial body
+forward axis using pitch and yaw: `VE = -speed cos(pitch) sin(yaw)`,
+`VN = speed cos(pitch) cos(yaw)`, `VU = speed sin(pitch)` (angles in radians). Roll does not change
+the forward axis. The normalized configuration records the resolved `velocity_enu_mps`; the
+source YAML snapshot retains `speed_mps`. The same rule applies to an explicit
+`initial_input.avp.value`. The mathematical core still receives an explicit ENU velocity vector.
 
 Segment fields retain the meanings in the [PSINS trajectory guide](psins_trajectory_guide.md).
 `uniform_s` must be explicit, including zero; no legacy loader default applies.
@@ -297,6 +308,13 @@ components, not AVP attitude order.
 | `master.velocity` | 3 | `m/s` | Addition to delayed master ENU velocity | n/t |
 | `gnss.velocity` | 3 | `m/s` | Addition to current GNSS ENU velocity | n/t |
 | `gnss.position` | 3 | `m` | Current GNSS ENU displacement converted through ECEF to BLH | n/t |
+
+`imu.mounting`, `imu.flexure`, `master.delay`, and `master.velocity` apply only when the
+instance's `init_params.AlignMode` is `transfer`. In every other alignment mode, configured
+sources for these targets are treated as disabled in zero, typical, and Monte Carlo trials:
+no model is sampled or seeded, no source series is saved, and their target totals and flexure
+rate remain zero. This rule uses the alignment mode, not the instance ID or the presence of
+source blocks. Other enabled sources still apply. Master AVP send scheduling is unchanged.
 
 Rotation-vector components are right-handed rotations about frame x/y/z, **not** direct
 `[pitch,roll,yaw]` offsets. Process axis n/t and three-dimensional spatial frame are different
@@ -592,7 +610,8 @@ initialization or mode fields; `navigate` does.
 
 - `maneuver` and `stationary` are separate trajectories.
 - `combined`, `transfer`, and `single_typical` share `maneuver`; `stationary_reference` uses the other trajectory.
-- `combined` enables zero, typical, and 10 MC trials and covers gyro, accelerometer, mounting, flexure, master delay/velocity, and GNSS velocity/position errors.
+- `combined` enables zero, typical, and 10 MC trials. Its `all_external` alignment applies gyro,
+  accelerometer, and GNSS errors; its configured mounting, flexure, and master errors are skipped.
 - `transfer` uses transfer alignment with mounting, flexure, master delay, and velocity sources and all three experiments. `slave_mounting` and `slave_flexure` reproduce the MATLAB case's fixed mounting, second-order flexure, and `maneuvering` scope.
 - `single_typical` uses one gyro typical error with empty models and MC disabled, while retaining a zero-error comparison.
 - `stationary_reference` demonstrates explicit nominal initial AVP/origin and global-time switches; other instances demonstrate relative switches after actual alignment completion.
@@ -708,6 +727,7 @@ Configuration acceptance and complete-example generation:
 ```bash
 uv sync
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run pytest -q tests/test_simulation_contract.py
+uv run python -m sins_feas validate
 uv run python -m sins_feas generate
 ```
 

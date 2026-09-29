@@ -23,9 +23,14 @@ from `tests/fixtures/reference/` and explicitly skip when the data is missing.
 The default configuration processes every trajectory and every enabled experiment in each instance:
 
 ```bash
+uv run python -m sins_feas validate configs/simulation.yaml
 uv run python -m sins_feas generate configs/simulation.yaml
 uv run python -m sins_feas navigate configs/simulation.yaml --jobs 4
 ```
+
+`validate` checks strict YAML, JSON Schema, and cross-field configuration rules. It reports the
+first error without creating a run directory or building C++. It does not generate data, run
+navigation, or perform runtime physical checks.
 
 Run the generation branch example:
 

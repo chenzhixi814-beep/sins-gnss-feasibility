@@ -15,7 +15,7 @@ trajectories:
       imu_hz: 200
     initial:
       attitude_deg: [0, 0, 0]
-      velocity_enu_mps: [0, 0, 0]
+      speed_mps: 0
       latitude_deg: 30
       longitude_deg: 120
       altitude_m: 9000
@@ -40,7 +40,7 @@ trajectories:
       imu_hz: 200
     initial:
       attitude_deg: [0, 0, 0]
-      velocity_enu_mps: [0, 0, 0]
+      speed_mps: 0
       latitude_deg: 30
       longitude_deg: 120
       altitude_m: 9000
@@ -413,7 +413,7 @@ instances:
         source: explicit
         value:
           attitude_deg: [0, 0, 0]
-          velocity_enu_mps: [0, 0, 0]
+          speed_mps: 0
           latitude_deg: 30
           longitude_deg: 120
           altitude_m: 9000

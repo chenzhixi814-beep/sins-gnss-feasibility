@@ -60,6 +60,17 @@ def _finite(value: Any) -> None:
             _finite(item)
 
 
+def _resolve_initial_speed(initial: dict[str, Any]) -> None:
+    """Convert source speed magnitude into the core's explicit ENU initial velocity."""
+    speed = initial.pop("speed_mps")
+    pitch, _, yaw = map(math.radians, initial["attitude_deg"])
+    initial["velocity_enu_mps"] = [
+        -speed * math.cos(pitch) * math.sin(yaw),
+        speed * math.cos(pitch) * math.cos(yaw),
+        speed * math.sin(pitch),
+    ]
+
+
 def parse_config(text: str) -> dict[str, Any]:
     """Validate an in-memory YAML document, including its original syntax."""
     if any(isinstance(token, (AliasToken, AnchorToken, TagToken)) for token in yaml.scan(text)):
@@ -67,6 +78,12 @@ def parse_config(text: str) -> dict[str, Any]:
     data = yaml.load(text, Loader=StrictLoader)
     _finite(data)
     VALIDATOR.validate(data)
+    for trajectory in data["trajectories"].values():
+        _resolve_initial_speed(trajectory["initial"])
+    for instance in data["instances"].values():
+        avp = instance["initial_input"]["avp"]
+        if avp["source"] == "explicit":
+            _resolve_initial_speed(avp["value"])
     validate_semantics(data)
     return data
 

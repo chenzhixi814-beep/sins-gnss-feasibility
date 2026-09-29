@@ -11,7 +11,7 @@ trajectories:
       imu_hz: 100
     initial:
       attitude_deg: [0, 0, 0]
-      velocity_enu_mps: [0, 20, 0]
+      speed_mps: 20
       latitude_deg: 30
       longitude_deg: 120
       altitude_m: 9000
@@ -120,7 +120,7 @@ instances:
       level_arm_master: [0, 0, 0]
       AlignMode: all_external
       Imu_Data_Mode: rfu
-      Fix_mode: vp
+      Fix_mode: avp
       Gps_Data_Mode: enu
       Pulse_Data_Trigger_Mode: external
     initial_input:

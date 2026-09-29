@@ -90,6 +90,18 @@ def test_schema_and_complete_example(config):
             assert len({model["id"] for model in source["models"]}) == len(source["models"])
 
 
+def test_initial_speed_magnitude_is_required_and_component_form_is_rejected(config):
+    initial = config["trajectories"]["maneuver"]["initial"]
+    VALIDATOR.validate(config)
+    initial["velocity_enu_mps"] = [0, 90, 0]
+    assert not VALIDATOR.is_valid(config)
+    initial.pop("velocity_enu_mps")
+    initial["speed_mps"] = -1
+    assert not VALIDATOR.is_valid(config)
+    initial.pop("speed_mps")
+    assert not VALIDATOR.is_valid(config)
+
+
 def test_imu_calibration_is_not_in_the_v2_contract(config):
     VALIDATOR.validate(config)
     assert config["version"] == "simulation-config-v2"

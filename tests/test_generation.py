@@ -40,6 +40,43 @@ from sins_feas.truth_plots import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def source_yaml(config):
+    source_config = copy.deepcopy(config)
+    for trajectory in source_config["trajectories"].values():
+        initial = trajectory["initial"]
+        initial["speed_mps"] = float(np.linalg.norm(initial.pop("velocity_enu_mps")))
+    for instance in source_config["instances"].values():
+        avp = instance["initial_input"]["avp"]
+        if avp["source"] == "explicit":
+            initial = avp["value"]
+            initial["speed_mps"] = float(np.linalg.norm(initial.pop("velocity_enu_mps")))
+    return yaml.safe_dump(source_config)
+
+
+def test_initial_speed_magnitude_resolves_to_enu_before_generation():
+    config = yaml.safe_load((ROOT / "configs/simulation.yaml").read_text(encoding="utf-8"))
+    initial = config["trajectories"]["maneuver"]["initial"]
+    initial["attitude_deg"] = [20, 30, 100]
+    initial["speed_mps"] = 90
+    explicit = config["instances"]["combined"]["initial_input"]["avp"]
+    explicit["source"] = "explicit"
+    explicit["value"] = copy.deepcopy(initial)
+    resolved = parse_config(yaml.safe_dump(config))["trajectories"]["maneuver"]["initial"]
+    pitch, yaw = np.radians([20, 100])
+    np.testing.assert_allclose(resolved["velocity_enu_mps"], [
+        -90 * np.cos(pitch) * np.sin(yaw),
+        90 * np.cos(pitch) * np.cos(yaw),
+        90 * np.sin(pitch),
+    ])
+    assert "speed_mps" not in resolved
+    normalized = parse_config(yaml.safe_dump(config))
+    np.testing.assert_allclose(
+        normalized["instances"]["combined"]["initial_input"]["avp"]["value"][
+            "velocity_enu_mps"
+        ], resolved["velocity_enu_mps"],
+    )
+
+
 @pytest.fixture
 def small():
     config = load_config(ROOT / "configs/simulation.yaml")
@@ -69,20 +106,20 @@ def source(target, unit, axis, typical, models=None):
 
 
 def test_strict_loader_and_semantics(small):
-    assert parse_config(yaml.safe_dump(small))["version"] == "simulation-config-v2"
+    assert parse_config(source_yaml(small))["version"] == "simulation-config-v2"
     for text in ("a: 1\na: 2", "a: &x [1]\nb: *x", "a: True", "a: .nan"):
         with pytest.raises((ValueError, yaml.YAMLError)):
             parse_config(text)
     bad = copy.deepcopy(small)
     bad["instances"]["combined"]["trajectory"] = "missing"
     with pytest.raises(ValueError, match="unknown trajectory"):
-        parse_config(yaml.safe_dump(bad))
+        parse_config(source_yaml(bad))
     bad = copy.deepcopy(small)
     bad["instances"]["combined"]["errors"]["late"] = source(
         "master.delay", "s", "n", [0], [{"id": "u", "type": "uniform",
                                              "low": [2], "high": [1]}])
     with pytest.raises(ValueError, match="low>high"):
-        parse_config(yaml.safe_dump(bad))
+        parse_config(source_yaml(bad))
 
 
 def test_stage_axis_and_shared_immutable_truth(small):
@@ -99,6 +136,7 @@ def test_stage_axis_and_shared_immutable_truth(small):
 
 
 def test_activation_stage_interval_and_n_value_scope(small):
+    small["instances"]["combined"]["init_params"]["AlignMode"] = "transfer"
     errors = small["instances"]["combined"]["errors"]
     errors["bias"] = source("imu.gyro_additive", "deg/h", "n", [3600, 0, 0])
     errors["bias"]["activation"] = {"mode": "stages", "stage_ids": ["first"]}
@@ -139,6 +177,7 @@ def test_t_process_is_generated_continuously_then_masked_reproducibly(small):
 
 
 def test_flexure_angle_and_rate_share_activation_mask(small):
+    small["instances"]["combined"]["init_params"]["AlignMode"] = "transfer"
     errors = small["instances"]["combined"]["errors"]
     errors["flex"] = source("imu.flexure", "arcmin", "t", [1, 0, 0], [
         {"id": "drift", "type": "markov2", "mean": [1, 0, 0],
@@ -157,6 +196,79 @@ def test_flexure_angle_and_rate_share_activation_mask(small):
     assert np.all(monte_carlo.flexure_rate[outside] == 0)
 
 
+@pytest.mark.parametrize("experiment", ["zero", "typical", "monte_carlo"])
+def test_transfer_sources_follow_align_mode_before_sampling(small, experiment):
+    from sins_feas.run import _attempt_seeds
+
+    instance = small["instances"]["combined"]
+    errors = instance["errors"]
+    models = {
+        "imu.mounting": [{"id": "fixed", "type": "gaussian", "mean": [2, 0, 0],
+                          "sigma": [0, 0, 0]}],
+        "imu.flexure": [{"id": "bend", "type": "markov2", "mean": [2, 0, 0],
+                         "sigma": [1, 0, 0], "correlation_s": [0.5, 0.5, 0.5]}],
+        "master.delay": [{"id": "fixed", "type": "gaussian", "mean": [0.05],
+                          "sigma": [0]}],
+        "master.velocity": [{"id": "fixed", "type": "gaussian", "mean": [2, 0, 0],
+                             "sigma": [0, 0, 0]}],
+    }
+    definitions = (
+        ("mount", "imu.mounting", "arcmin", "n", [2, 0, 0]),
+        ("flex", "imu.flexure", "arcmin", "t", [2, 0, 0]),
+        ("delay", "master.delay", "s", "n", [0.05]),
+        ("velocity", "master.velocity", "m/s", "t", [2, 0, 0]),
+    )
+    for name, target, unit, axis, typical in definitions:
+        errors[name] = source(target, unit, axis, typical, models[target])
+    errors["gyro"] = source("imu.gyro_additive", "deg/h", "n", [3600, 0, 0], [
+        {"id": "fixed", "type": "gaussian", "mean": [3600, 0, 0],
+         "sigma": [0, 0, 0]}])
+    truths = generate_trajectories(small)
+    skipped = generate_trial(small, truths, "combined", experiment)
+    skipped_seeds = _attempt_seeds(small, "combined", experiment, 1)
+    assert all(name not in skipped.source_values for name, *_ in definitions)
+    assert not any(key.split("/")[0] in {"mount", "flex", "delay", "velocity"}
+                   for key in skipped_seeds)
+    assert skipped.seeds == skipped_seeds
+    assert not skipped.n_models or set(skipped.n_models) == {"gyro/fixed"}
+    assert not skipped.n_sources or set(skipped.n_sources) == {"gyro"}
+    for _, target, *_ in definitions:
+        assert np.count_nonzero(skipped.target_values[target]) == 0
+        assert np.count_nonzero(skipped.n_targets[target]) == 0
+    assert np.count_nonzero(skipped.flexure_rate) == 0
+    assert np.array_equal(skipped.imu[:, 6], truths["maneuver"].imu[:, 6])
+    np.testing.assert_allclose(skipped.master[skipped.master_valid, :9],
+                               truths["maneuver"].avp[1:][skipped.master_valid, :9])
+
+    baseline = copy.deepcopy(small)
+    baseline["instances"]["combined"]["errors"] = {"gyro": errors["gyro"]}
+    expected = generate_trial(baseline, truths, "combined", experiment)
+    np.testing.assert_array_equal(skipped.imu, expected.imu)
+    np.testing.assert_array_equal(skipped.master_valid, expected.master_valid)
+    np.testing.assert_allclose(skipped.master, expected.master, equal_nan=True)
+    np.testing.assert_allclose(skipped.gnss, expected.gnss, equal_nan=True)
+
+    instance["init_params"]["AlignMode"] = "transfer"
+    applied = generate_trial(small, truths, "combined", experiment)
+    assert set(applied.source_values) == {"mount", "flex", "delay", "velocity", "gyro"}
+    assert applied.seeds == _attempt_seeds(small, "combined", experiment, 1)
+    if experiment == "zero":
+        assert all(np.count_nonzero(applied.target_values[target]) == 0
+                   for _, target, *_ in definitions)
+    else:
+        for _, target, *_ in definitions:
+            assert np.any(applied.target_values[target] != 0)
+        if experiment == "monte_carlo":
+            assert np.any(applied.flexure_rate != 0)
+        k = np.flatnonzero(applied.master_valid)[0]
+        assert applied.master_read_time[k] == pytest.approx(
+            truths["maneuver"].imu[k, 6] - 0.05)
+        np.testing.assert_allclose(applied.master[k, 3:6],
+                                   interpolate_avp(truths["maneuver"],
+                                                   applied.master_read_time[k])[3:6] +
+                                   [2, 0, 0])
+
+
 def test_activation_semantic_validation(small):
     for activation in (
         {"mode": "stages", "stage_ids": ["missing"]},
@@ -172,6 +284,7 @@ def test_activation_semantic_validation(small):
 
 
 def test_typical_target_sum_and_injection_order(small):
+    small["instances"]["combined"]["init_params"]["AlignMode"] = "transfer"
     errors = small["instances"]["combined"]["errors"]
     errors["a"] = source("imu.gyro_additive", "deg/h", "n", [3600, 0, 0])
     errors["b"] = source("imu.gyro_additive", "deg/h", "t", [3600, 0, 0])
@@ -197,6 +310,7 @@ def test_typical_target_sum_and_injection_order(small):
 
 
 def test_delay_boundary_and_interpolation(small):
+    small["instances"]["combined"]["init_params"]["AlignMode"] = "transfer"
     errors = small["instances"]["combined"]["errors"]
     errors["delay"] = source("master.delay", "s", "n", [0.05])
     truths = generate_trajectories(small)
@@ -217,6 +331,7 @@ def test_delay_boundary_and_interpolation(small):
 
 
 def test_master_delay_activation_uses_send_time(small):
+    small["instances"]["combined"]["init_params"]["AlignMode"] = "transfer"
     errors = small["instances"]["combined"]["errors"]
     errors["delay"] = source("master.delay", "s", "n", [0.06])
     errors["delay"]["activation"] = {"mode": "stages", "stage_ids": ["first"]}
@@ -299,10 +414,12 @@ def test_mc_model_source_target_sum_and_psd_units(small):
 
 
 def test_cli_complete_artifact(small, tmp_path):
+    small["instances"]["combined"]["errors"]["inactive_mount"] = source(
+        "imu.mounting", "arcmin", "n", [2, 0, 0])
     path = tmp_path / "small.yaml"
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in ['zero']
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     result = subprocess.run([sys.executable, "-m", "sins_feas", "generate", str(path),
                              "--output-root", str(tmp_path / "runs")],
                             check=True, capture_output=True, text=True)
@@ -321,9 +438,12 @@ def test_cli_complete_artifact(small, tmp_path):
     with np.load(directory / record["error_file"]) as arrays:
         assert arrays["error_imu_gyro_additive"].shape == (9, 3)
         assert arrays["flexure_rate_arcmin_s"].shape == (9, 3)
+        assert "source_inactive_mount" not in arrays
+        assert np.count_nonzero(arrays["error_imu_mounting"]) == 0
     assert (directory / metadata["trajectories"]["maneuver"]["segments"]).is_file()
     plots = metadata["trajectories"]["maneuver"]["plots"]
     index = (directory / "index.md").read_text(encoding="utf-8")
+    assert "| inactive_mount |" not in index
     for kind, item in plots.items():
         assert item["status"] == "complete"
         assert kind + ".png" in index
@@ -389,7 +509,7 @@ def test_plot_failure_keeps_truth_and_marks_run_incomplete(small, tmp_path, monk
     path = tmp_path / "small.yaml"
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in []
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
 
     def fail_avp(truth_path, segments_path, kind, output_path):
         if kind == "avp_overview":
@@ -415,7 +535,7 @@ def test_observation_series_axes_units_times_and_validity(small, tmp_path):
     path = tmp_path / "small.yaml"
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in ['zero']
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     trial = metadata["trials"][0]
@@ -453,7 +573,7 @@ def test_observation_plot_failure_retains_data_and_other_plots(small, tmp_path, 
     path = tmp_path / "small.yaml"
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in ['zero']
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     original = run.render_observation_plot
 
     def fail_one(kind, series, segments_path, final_time, output_path):
@@ -480,7 +600,7 @@ def test_observation_plots_include_every_successful_experiment(small, tmp_path, 
     from sins_feas import run
 
     path = tmp_path / "small.yaml"
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     original = run.render_observation_plot
     seen = []
 
@@ -491,7 +611,7 @@ def test_observation_plots_include_every_successful_experiment(small, tmp_path, 
 
     monkeypatch.setattr(run, "render_observation_plot", capture)
     small["instances"]["combined"]["experiments"]["monte_carlo"]["runs"] = 2
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     assert metadata["status"] == "complete"
@@ -583,6 +703,13 @@ def test_truth_browser_all_components_track_and_boundaries(small, tmp_path, monk
     for unit in ("deg/s", "g₀", "deg", "m/s", "(m)"):
         assert unit in html
     assert "Plotly.relayout(plot" in html
+    track_ranges = json.loads(re.search(r"const trackRanges = (\{[^;]+\});", html).group(1))
+    for axis, samples in (("xaxis.range", displacement[:, 0]),
+                          ("yaxis.range", displacement[:, 1])):
+        assert track_ranges[axis][0] < min(samples)
+        assert track_ranges[axis][1] > max(samples)
+    assert '"xaxis.range": kind === "track_east_north"' in html
+    assert '"yaxis.range": kind === "track_east_north"' in html
 
 
 def test_truth_browser_failure_retains_truth_and_pngs(small, tmp_path, monkeypatch):
@@ -591,7 +718,7 @@ def test_truth_browser_failure_retains_truth_and_pngs(small, tmp_path, monkeypat
     path = tmp_path / "small.yaml"
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in []
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
 
     def fail_browser(*args):
         raise RuntimeError("truth viewer unavailable")
@@ -616,7 +743,7 @@ def test_yaml_mc_count_and_legacy_cli_rejected(small, tmp_path):
     path = tmp_path / "small.yaml"
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in ['monte_carlo']
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     output_root = tmp_path / "runs"
     rejected = subprocess.run(
         [sys.executable, "-m", "sins_feas", "generate", str(path), "--output-root",
@@ -635,7 +762,7 @@ def test_failed_trial_is_absent_from_observation_curves(small, tmp_path, monkeyp
     from sins_feas import run
 
     path = tmp_path / "small.yaml"
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     original_generate = run.generate_trial
     original_render = run.render_observation_plot
     labels_seen = []
@@ -652,7 +779,7 @@ def test_failed_trial_is_absent_from_observation_curves(small, tmp_path, monkeyp
     monkeypatch.setattr(run, "generate_trial", fail_second)
     monkeypatch.setattr(run, "render_observation_plot", capture)
     small["instances"]["combined"]["experiments"]["monte_carlo"]["runs"] = 2
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
     directory = run.generate_run(path, tmp_path / "runs")
     metadata = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     assert len(labels_seen) == 21
@@ -670,7 +797,7 @@ def test_interactive_failure_keeps_pngs_and_observations(small, tmp_path, monkey
     path = tmp_path / "small.yaml"
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in ['zero']
-    path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    path.write_text(source_yaml(small), encoding="utf-8")
 
     def fail_browser(*args):
         raise RuntimeError("interactive renderer unavailable")
@@ -688,7 +815,35 @@ def test_interactive_failure_keeps_pngs_and_observations(small, tmp_path, monkey
     assert (directory / metadata["trials"][0]["file"]).is_file()
 
 
+def test_nontransfer_mc_record_omits_transfer_sources(small, tmp_path):
+    from sins_feas.run import generate_run
+
+    instance = small["instances"]["combined"]
+    instance["errors"]["mount"] = source("imu.mounting", "arcmin", "n", [2, 0, 0], [
+        {"id": "fixed", "type": "gaussian", "mean": [2, 0, 0],
+         "sigma": [0, 0, 0]}])
+    instance["errors"]["gyro"] = source("imu.gyro_additive", "deg/h", "n", [1, 0, 0], [
+        {"id": "fixed", "type": "gaussian", "mean": [1, 0, 0],
+         "sigma": [0, 0, 0]}])
+    for name, setting in instance["experiments"].items():
+        setting["enabled"] = name == "monte_carlo"
+    instance["experiments"]["monte_carlo"]["runs"] = 1
+    path = tmp_path / "small.yaml"
+    path.write_text(source_yaml(small), encoding="utf-8")
+    directory = generate_run(path, tmp_path / "runs", run_name="nontransfer")
+    record = json.loads((directory / "cases/combined/monte_carlo/0001/record.json").read_text())
+    assert record["status"] == "complete"
+    assert set(record["seeds"]) == {"gyro/fixed/n/0/all", "gyro/fixed/n/1/all",
+                                    "gyro/fixed/n/2/all"}
+    assert "| mount |" not in (directory / "index.md").read_text(encoding="utf-8")
+    with np.load(directory / record["error_file"]) as arrays:
+        assert "source_mount" not in arrays
+        assert "source_gyro" in arrays
+        assert np.count_nonzero(arrays["error_imu_mounting"]) == 0
+
+
 def test_failure_record_and_cli_artifact(small, tmp_path):
+    small["instances"]["combined"]["init_params"]["AlignMode"] = "transfer"
     errors = small["instances"]["combined"]["errors"]
     errors["delay"] = source("master.delay", "s", "n", [0], [
         {"id": "negative", "type": "gaussian", "mean": [-1], "sigma": [0]}])
@@ -696,7 +851,7 @@ def test_failure_record_and_cli_artifact(small, tmp_path):
     small["instances"]["combined"]["experiments"]["monte_carlo"]["runs"] = 2
     for name, setting in small["instances"]["combined"]["experiments"].items():
         setting["enabled"] = name in ['monte_carlo']
-    config_path.write_text(yaml.safe_dump(small), encoding="utf-8")
+    config_path.write_text(source_yaml(small), encoding="utf-8")
     result = subprocess.run([sys.executable, "-m", "sins_feas", "generate", str(config_path),
                              "--output-root", str(tmp_path / "runs"),
                              "--run-name", "case"], check=True, capture_output=True, text=True)

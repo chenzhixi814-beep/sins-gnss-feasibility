@@ -15,11 +15,18 @@ Run from the repository root with the project-local Python 3.12 `.venv` and uv:
 ```bash
 make sync
 make lint test build
+uv run python -m sins_feas validate configs/simulation.yaml
 uv run python -m sins_feas generate configs/simulation.yaml
 uv run python -m sins_feas navigate configs/simulation.yaml --jobs 4
 ```
 
-Both commands process **all trajectories and all enabled experiments in all instances**. Instance
+`validate` accepts the same optional configuration path (default `configs/simulation.yaml`). It
+checks strict YAML source rules, JSON Schema, and cross-field semantics, reports the first error
+with exit code 1, or prints `Configuration validation passed: <path>` with exit code 0. It creates no run
+directory, does not build C++, and does not execute generation, navigation, or runtime physical
+checks. It has no output, run name, or jobs options.
+
+`generate` and `navigate` process **all trajectories and all enabled experiments in all instances**. Instance
 lists, experiment switches, and MC counts come only from YAML. `--instance`, `--experiment`, and
 `--mc-runs` have been removed, and internal run functions do not accept those filters. Copy and
 edit the YAML to narrow a scenario. Both commands display English stage progress on stderr for
@@ -31,7 +38,7 @@ path for scripts to consume. Relative paths are relative to the current working 
 
 | Option | Default and constraints |
 | --- | --- |
-| `config` | Optional positional argument, default `configs/simulation.yaml`; must satisfy the v2 YAML contract |
+| `config` | Optional positional argument for all three commands, default `configs/simulation.yaml`; must satisfy the v2 YAML contract |
 | `--output-root` | `runs`; simulation ID and run ID are appended |
 | `--run-name` | UTC time plus random suffix by default; one directory name only; existing directories cannot be overwritten |
 | `--jobs` | `navigate` only; positive integer, default `min(4, CPU count)`; maximum concurrent isolated navigation processes |
